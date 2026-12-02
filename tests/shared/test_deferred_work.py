@@ -14,6 +14,7 @@ test suite:
   * station harvesting        — logged nothing on a live refill
   * resolution re-verification — 30 index hits in 24h, ZERO re-verifications
   * autoheal publishing        — every 5xx lost its error event
+                                 (o produtor saiu em 2026-12; a lição fica)
   * team-alias warm-up         — this file
 
 THE RULE

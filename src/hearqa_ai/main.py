@@ -248,9 +248,10 @@ app.add_middleware(GzipJsonMiddleware)
 
 # E1 — per-request correlation ID. Must be FIRST in the middleware
 # stack so subsequent middleware + handlers can read it from
-# request.state. The autoheal SNS publisher (errors.py) AND the
-# ai_call_complete telemetry event (shared/telemetry.py) both read
-# this value so the two observability streams can be joined.
+# request.state. The error envelope (errors.py), the ai_call_complete
+# telemetry event (shared/telemetry.py) and the x-correlation-id
+# response header all read this value, so events about one request can
+# be joined after the fact.
 install_correlation_middleware(app)
 
 # C3 — CloudFront origin secret check. Registered BEFORE the route

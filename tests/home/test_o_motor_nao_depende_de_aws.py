@@ -60,6 +60,39 @@ class TestOCaminhoDaMusicaNaoImportaAWS:
         )
 
 
+class TestOTratamentoDeErroNaoFalaComAAWS:
+    """`shared/errors.py` publicava todo 5xx num tópico SNS para o daemon de
+    autoheal, que foi removido em 2026-12 junto com a AWS. O publish era
+    AWAITED no caminho do erro, com timeout de 2s — ou seja, um ARN velho
+    deixado numa variável de ambiente fazia cada 500 esperar por uma conta
+    cancelada antes de responder.
+
+    Este arquivo é importado por 16+ módulos, inclusive no caminho da música,
+    então um `boto3` aqui recontamina tudo. Por isso ele é prendido à parte,
+    e não só via `_DO_MOTOR`.
+    """
+
+    def test_o_produtor_de_sns_nao_voltou(self) -> None:
+        arquivo = _SRC / "shared" / "errors.py"
+        assert not _importa_aws(arquivo), (
+            "`shared/errors.py` voltou a importar AWS — provavelmente o "
+            "produtor de SNS do autoheal. Ele era awaited no caminho do erro: "
+            "cada 500 passaria a esperar por um serviço que não existe."
+        )
+
+    def test_nenhum_handler_publica_evento(self) -> None:
+        """A remoção foi dos CALL SITES, não só do import: os dois handlers
+        (`HearqaAiError` e `Exception`) chamavam o publisher como instrução
+        solta. Um `import` apagado com a chamada no lugar não compila, mas uma
+        chamada reintroduzida com helper local passaria pelo teste acima."""
+        fonte = (_SRC / "shared" / "errors.py").read_text(encoding="utf-8")
+        for proibido in ("autoheal", "_publish", "sns", "SNS"):
+            assert proibido not in fonte, (
+                f"`shared/errors.py` menciona {proibido!r} outra vez — o "
+                "caminho do erro voltou a reportar para fora"
+            )
+
+
 class TestOProvedorDoModeloNaoEAWS:
     def test_o_default_nao_e_bedrock(self) -> None:
         """Bedrock É AWS. Um default que aponta para lá volta a medir o nada:

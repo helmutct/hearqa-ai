@@ -322,10 +322,6 @@ class Settings(BaseSettings):
         description="Cognito Hosted UI custom domain. Used by the BFF auth router (/v1/auth/oauth/callback) for the server-side authorization-code→token exchange.",
     )
 
-    # SNS topic ARN where the Python Lambda publishes structured 5xx events
-    # for the autoheal pipeline. Empty disables publishing.
-    autoheal_sns_topic_arn: str = Field(default="")
-
     # Anthropic API key — used SOLELY by `shared/tokenizer.count_tokens()`
     # for exact Claude tokenization. Bedrock-runtime does not currently
     # expose a count-tokens endpoint (May 2026); the official Anthropic

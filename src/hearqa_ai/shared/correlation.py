@@ -3,24 +3,24 @@
 Why
 ===
 
-Two observability streams need the SAME correlation ID for any given
-request so events from both can be joined post-hoc:
+Everything that reports on a request needs the SAME id, so events about
+one request can be joined after the fact:
 
-1. The E1 canonical telemetry event (``ai_call_complete``, CloudWatch).
-2. The autoheal SNS event (published on 5xx via ``shared/errors.py``,
-   consumed by the autoheal daemon to fingerprint + propose fixes).
+1. The canonical telemetry event (``ai_call_complete``).
+2. The error envelope built by ``shared/errors.py``, which carries
+   ``correlationId`` so a user-reported failure can be found in the log.
+3. The ``x-correlation-id`` response header, which is how the browser
+   client ties its own error report to ours.
 
-Before this middleware: the autoheal handler read ``x-correlation-id``
-from request headers (defaulting to empty string when absent — which
-is most calls today, since the frontend doesn't set the header). The
-telemetry generated a fresh UUID per call. The two events on the same
-failing request had DIFFERENT IDs and couldn't be joined.
+Before this middleware each of those invented its own id — telemetry
+generated a fresh UUID per call while the error path read an inbound
+header that is usually absent — so two events about the same failing
+request had DIFFERENT ids and could not be joined.
 
 After this middleware: every request has exactly one ``correlation_id``
-on ``request.state``. Both observability streams read from the same
-source. The middleware accepts an inbound ``x-correlation-id`` header
-when present (cross-service tracing from upstream) and generates a
-fresh UUID16 otherwise.
+on ``request.state``, and all three read from it. The middleware accepts
+an inbound ``x-correlation-id`` header when present (cross-service
+tracing from upstream) and generates a fresh UUID16 otherwise.
 
 The middleware also echoes the correlation ID back in the
 ``x-correlation-id`` response header so the caller (frontend, gateway,

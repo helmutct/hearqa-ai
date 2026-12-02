@@ -259,12 +259,12 @@ class TestNoAppREAL:
         assert r.text.count("data:") == 5
 
     def test_o_correlation_id_sobrevive(self) -> None:
-        """⚠️ O que a reordenação poderia ter quebrado. O autoheal e a
-        telemetria juntam os dois fluxos por este header."""
+        """⚠️ O que a reordenação poderia ter quebrado. A telemetria, o
+        envelope de erro e o cliente juntam-se por este header."""
         from hearqa_ai.main import app
 
         r = TestClient(app).get("/v1/health")
         assert r.headers.get("x-correlation-id"), (
-            "a reordenação removeu o x-correlation-id — autoheal e telemetria "
-            "perdem a junção entre os dois fluxos de observabilidade"
+            "a reordenação removeu o x-correlation-id — a telemetria e o "
+            "envelope de erro perdem a junção com o relato do cliente"
         )
