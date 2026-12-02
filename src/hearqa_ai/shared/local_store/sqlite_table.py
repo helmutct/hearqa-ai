@@ -32,13 +32,40 @@ from hearqa_ai.logging_config import get_logger
 
 log = get_logger(__name__)
 
-#: A variável que liga o banco local. Vale um CAMINHO de arquivo.
+#: Onde fica o arquivo do banco. Vale um CAMINHO.
 #:
 #: ⚠️ É UM CAMINHO, NÃO UM BOOLEANO, de propósito. Um `LOCAL_STORE=1` obrigaria
 #: o código a inventar onde o arquivo mora, e um dia dois processos inventariam
 #: diferente. O caminho explícito também deixa você ter bancos separados por
 #: experimento (`samba.db`, `vazio.db`) e comparar.
 ENV_CAMINHO = "HEARQA_LOCAL_STORE"
+
+#: O caminho padrão, usado quando ninguém pediu outro.
+#:
+#: ⚠️ ISTO INVERTEU A CATRACA, E A DIREÇÃO IMPORTA.
+#:
+#: Antes: sem a variável, o store falava com o DynamoDB. A ausência significava
+#: AWS — uma guarda deliberada, para que um deploy não gravasse num SQLite do
+#: contêiner, que morre com ele.
+#:
+#: A guarda protegia um cenário que não existe mais: a conta da AWS foi
+#: cancelada em 2026-11-01 e não há deploy. O que ela produzia, em 2026-12, era
+#: o contrário do que prometia: QUALQUER rota com persistência devolvia 500 com
+#: `UnrecognizedClientException` até alguém exportar a variável à mão — e o
+#: `.env`, onde o `.env.example` manda escrevê-la, não servia (o
+#: `pydantic-settings` carrega o `.env` para o objeto de settings, não para
+#: `os.environ`).
+#:
+#: Agora: sem a variável, o banco é LOCAL, no diretório de dados do usuário.
+#: Quem quiser outro caminho exporta `HEARQA_LOCAL_STORE`. O DynamoDB deixou de
+#: ser alcançável por omissão — e passou a exigir `HEARQA_STORE_BACKEND=aws`,
+#: que é a forma honesta de pedir a nuvem num projeto que não a tem.
+_PADRAO = "~/.hearqa/local.db"
+
+#: A saída de emergência: `HEARQA_STORE_BACKEND=aws` devolve o store ao
+#: DynamoDB. Existe para que a inversão acima seja reversível SEM editar
+#: código — não porque exista uma conta para falar com.
+ENV_BACKEND = "HEARQA_STORE_BACKEND"
 
 
 class LocalStoreUnsupported(RuntimeError):
@@ -52,9 +79,26 @@ class LocalStoreUnsupported(RuntimeError):
 
 
 def local_store_path() -> Path | None:
-    """O arquivo do banco local, ou `None` quando a AWS é quem responde."""
+    """O arquivo do banco, ou `None` quando a AWS é quem responde.
+
+    A ordem é: pedido explícito de AWS → caminho no ambiente → caminho no
+    `.env` → o padrão. Só o primeiro devolve `None`.
+    """
+    if os.environ.get(ENV_BACKEND, "").strip().lower() == "aws":
+        return None
+
     bruto = os.environ.get(ENV_CAMINHO, "").strip()
-    return Path(bruto).expanduser() if bruto else None
+    if not bruto and ENV_CAMINHO not in os.environ:
+        # O `.env` também conta — é onde o `.env.example` manda escrever.
+        try:
+            from hearqa_ai.config import get_settings
+
+            bruto = (get_settings().hearqa_local_store or "").strip()
+        except Exception:
+            # Settings indisponível (import circular num teste) não pode virar
+            # erro aqui: cai no padrão, que é um caminho válido.
+            bruto = ""
+    return Path(bruto or _PADRAO).expanduser()
 
 
 def usando_banco_local() -> bool:

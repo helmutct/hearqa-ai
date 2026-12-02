@@ -81,11 +81,20 @@ class TestACenaDoArtistaCompletaAFila:
         assert len(ids) == len(set(ids)), f"repetiu: {ids}"
         assert "yt-C" in ids
 
-    async def test_sem_cena_devolve_o_que_havia(self) -> None:
+    async def test_sem_cena_nao_PERDE_o_que_havia(self) -> None:
         """Um pedido que não é artista (`musica pra dormir`) não tem top tag.
 
-        ⚠️ ABSTER É A RESPOSTA CERTA: inventar uma cena serviria o que ninguém
-        reconhece, que é pior que a fila curta.
+        ⚠️ O QUE SE PRENDE É NÃO PERDER, NÃO "não acrescentar". Este degrau se
+        abstém de inventar uma cena — servir o que ninguém reconhece é pior
+        que fila curta —, mas a escada CONTINUA: `_do_que_o_mercado_conhece`
+        é o último degrau, e existe porque sem ele a fila voltava com 11 de 20
+        (ver o docstring dele). Degrada pela SIMILARIDADE, nunca pelo
+        comprimento.
+
+        Este teste afirmava `fila == ja`, e passava por um motivo errado: sem
+        banco local a leitura do último degrau falhava e ele não rendia nada.
+        Com o banco local virando o padrão (2026-12) o degrau passou a rodar —
+        o produto estava certo, a asserção não.
         """
         ja = [_env("yt-A")]
         with patch("hearqa_ai.home.discovery.similaridade.artist_top_tag",
@@ -94,9 +103,11 @@ class TestACenaDoArtistaCompletaAFila:
                 pedido="musica pra dormir", faltam=19, vistos={"yt-A"},
                 servidas=ja, aviso={},
             )
-        assert fila == ja
+        assert fila[: len(ja)] == ja, "o degrau perdeu o que já estava servido"
 
     async def test_o_provedor_fora_do_ar_nao_derruba_o_pedido(self) -> None:
+        """Mesma regra do teste acima: a falha de um degrau não pode CUSTAR o
+        que já estava servido. O que vem depois dele é a escada seguindo."""
         ja = [_env("yt-A")]
         with patch("hearqa_ai.home.discovery.similaridade.artist_top_tag",
                    new=AsyncMock(side_effect=RuntimeError("lastfm fora"))):
@@ -104,7 +115,7 @@ class TestACenaDoArtistaCompletaAFila:
                 pedido="Kash Doll", faltam=19, vistos={"yt-A"},
                 servidas=ja, aviso={},
             )
-        assert fila == ja, "uma falha do degrau custou a fila que já existia"
+        assert fila[: len(ja)] == ja, "uma falha do degrau custou a fila que já existia"
 
     async def test_a_fila_cheia_nao_paga_nada(self) -> None:
         tag = AsyncMock(return_value="rap")

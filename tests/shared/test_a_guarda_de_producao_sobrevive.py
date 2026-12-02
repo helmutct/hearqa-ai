@@ -92,10 +92,18 @@ class TestSemBancoLocalAGuardaBLOQUEIA:
     ) -> None:
         """⚠️ A METADE QUE PROTEGE PRODUÇÃO.
 
-        Sem `HEARQA_LOCAL_STORE`, a escrita tem de levantar `AssertionError`
-        com a mensagem do incidente — e NÃO alcançar a tabela.
+        Com a nuvem pedida explicitamente (`HEARQA_STORE_BACKEND=aws`), a
+        escrita tem de levantar `AssertionError` com a mensagem do incidente —
+        e NÃO alcançar a tabela.
+
+        ⚠️ O SINAL MUDOU EM 2026-12, A GUARDA NÃO. Antes "sem
+        `HEARQA_LOCAL_STORE`" era o jeito de dizer "este teste fala com a
+        AWS", porque a ausência da variável significava nuvem. Agora o padrão
+        é o banco local e a nuvem é um pedido escrito — então é o pedido que
+        liga a guarda. A proteção é a mesma, e o caminho para alcançá-la por
+        acidente é mais estreito.
         """
-        monkeypatch.delenv("HEARQA_LOCAL_STORE", raising=False)
+        monkeypatch.setenv("HEARQA_STORE_BACKEND", "aws")
 
         with pytest.raises(AssertionError, match="REAL DynamoDB table"):
             await d.put_item("HOME#STATION", "s1|jazz||", {"candidates": ["yt-99"]})
@@ -113,7 +121,7 @@ class TestSemBancoLocalAGuardaBLOQUEIA:
     ) -> None:
         """Os quatro, nomeadamente. Um que escapasse seria o buraco inteiro —
         e `batch_writer` é justamente o que `put_items` usa."""
-        monkeypatch.delenv("HEARQA_LOCAL_STORE", raising=False)
+        monkeypatch.setenv("HEARQA_STORE_BACKEND", "aws")
 
         tabela = await d._table()
         with pytest.raises(AssertionError, match="REAL DynamoDB table"):
@@ -126,7 +134,7 @@ class TestSemBancoLocalAGuardaBLOQUEIA:
         """⚠️ DELIBERADO, e o `conftest` explica: leitura não corrompe nada, e
         um teste depende de um cache `HOME#LASTFM` real. Falhar leitura
         transformaria uma pergunta de cobertura em ruído."""
-        monkeypatch.delenv("HEARQA_LOCAL_STORE", raising=False)
+        monkeypatch.setenv("HEARQA_STORE_BACKEND", "aws")
 
         tabela = await d._table()
         assert tabela.get_item()["Item"]["PK"] == "p"

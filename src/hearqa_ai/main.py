@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from hearqa_ai.alexa.router import router as alexa_router
 from hearqa_ai.auth_bff.router import router as auth_bff_router
 from hearqa_ai.chats.router import router as chats_router
 from hearqa_ai.config import get_settings
@@ -47,10 +48,10 @@ from hearqa_ai.shared.correlation import install_correlation_middleware
 from hearqa_ai.shared.errors import register_exception_handlers
 from hearqa_ai.shared.origin_verify import cloudfront_origin_middleware
 from hearqa_ai.summary.router import router as summary_router
-from hearqa_ai.alexa.router import router as alexa_router
-from hearqa_ai.voice.router import router as voice_router
 from hearqa_ai.tts.router import router as tts_router
 from hearqa_ai.tv.router import router as tv_router
+from hearqa_ai.users.router import router as users_router
+from hearqa_ai.voice.router import router as voice_router
 from hearqa_ai.warmup.router import router as warmup_router
 
 # Configure logging at module import so Lambda's cold-start logs are
@@ -306,4 +307,5 @@ app.include_router(intent_router)
 app.include_router(projects_router)
 app.include_router(library_router)
 app.include_router(user_memory_router)
+app.include_router(users_router)
 app.include_router(practice_router)

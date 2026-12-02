@@ -70,7 +70,7 @@ passos 1-3 = skill `hea-analisar`   ·   passos 4-8 = skill `hea-consertar`
 - **A FRONTEIRA: o modelo responde SIGNIFICADO, o código responde IDENTIDADE — e o código garante que o modelo foi perguntado.** Trocar o modelo por regra de texto perde na SEGUNDA LÍNGUA, sempre: mesma composição 3/7 × 7/7; "é música?" cega em 2 de 8 idiomas; lotear o juiz de gravação mata 23 de 152 reais contra 1. O código ganha onde a pergunta é "são o mesmo registro": a chave, `clean_title` (2.400 entradas, 6 escritas, zero fusões falsas). Nunca ponha regra de texto NA FRENTE do modelo: um filtro de palavra compartilhada cegava `川の流れのように` × `Kawa no Nagare no You ni`.
 
 **AWS: não existe**
-- A conta foi cancelada em 2026-11-01. O banco é SQLite local (`HEARQA_LOCAL_STORE`), via `shared/dynamodb`, que escolhe o local antes do DynamoDB. `home/` não importa `boto3` — `test_o_motor_nao_depende_de_aws.py`. Módulos fora do motor ainda citam a nuvem morta; nada disso volta ao caminho da música.
+- A conta foi cancelada em 2026-11-01. O banco é SQLite local por PADRÃO (`~/.hearqa/local.db`; `HEARQA_LOCAL_STORE` troca o caminho), via `shared/dynamodb`. A nuvem exige pedido escrito: `HEARQA_STORE_BACKEND=aws`. Até 2026-12 era o contrário — a ausência da variável significava DynamoDB, e o sintoma era 500 de credencial em qualquer rota com persistência. `home/` não importa `boto3` — `test_o_motor_nao_depende_de_aws.py`. Módulos fora do motor ainda citam a nuvem morta; nada disso volta ao caminho da música.
 
 **Colheita e cota**
 - Toda busca de usuário colhe; não existe "falta de catálogo". NUNCA cron, NUNCA pré-aquecimento: escolher o que encher é escolher a dedo.
@@ -115,6 +115,6 @@ uv run pytest tests/home/test_x.py -q                 # um arquivo: ~4s
 uv run pytest tests/ -q -m "not live and not lento"   # a suíte: ~40s
 uv run ruff check src/ tests/
 uv run python scripts/mutar.py <arquivo> <funcao> <teste>
-export HEARQA_LOCAL_STORE=~/.hearqa/local.db && export $(grep -E "^(YOUTUBE_API_KEY|LASTFM_API_KEY|GROQ_API_KEY|AI_PROVIDER)=" .env | xargs)
+export $(grep -E "^(YOUTUBE_API_KEY|LASTFM_API_KEY|GROQ_API_KEY|AI_PROVIDER)=" .env | xargs)   # o banco local já é o padrão
 .claude/bin/hea-estacao "forró"                       # da raiz do monorepo; sem semente = estado
 ```

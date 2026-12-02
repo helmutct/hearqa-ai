@@ -311,23 +311,48 @@ class TestOQueNaoEntendeLEVANTA:
 
 
 class TestADesligaELigaPeloAmbiente:
-    async def test_sem_a_variavel_o_banco_local_nao_entra(
-        self, monkeypatch
-    ) -> None:
-        """⚠️ A CATRACA QUE PROTEGE PRODUÇÃO. Se o enxerto valesse sem a
-        variável, um deploy passaria a gravar num SQLite do container — que
-        morre com ele. A ausência da variável tem de significar AWS.
-        """
+    """⚠️ A CATRACA FOI INVERTIDA EM 2026-12, e a direção é o assunto.
+
+    Era: sem a variável, o store falava com o DynamoDB — para que um deploy
+    não gravasse num SQLite do contêiner, que morre com ele.
+
+    Essa guarda protegia um cenário extinto (a conta da AWS foi cancelada em
+    2026-11-01; não há deploy) e, na prática, produzia o oposto do que
+    prometia: qualquer rota com persistência devolvia 500 de credencial
+    inválida até alguém exportar a variável à mão.
+
+    É agora: sem nada configurado, o banco é LOCAL. Pedir a nuvem é explícito
+    (`HEARQA_STORE_BACKEND=aws`) — o que é mais forte, não mais frouxo: antes
+    a nuvem era alcançável por OMISSÃO.
+    """
+
+    async def test_sem_nada_configurado_o_banco_e_LOCAL(self, monkeypatch) -> None:
+        """O padrão não pode ser a nuvem: ela não existe, e cair nela é o 500
+        que este conserto removeu."""
         from hearqa_ai.shared.local_store import local_store_path, usando_banco_local
 
         monkeypatch.delenv("HEARQA_LOCAL_STORE", raising=False)
-        assert local_store_path() is None
-        assert usando_banco_local() is False
+        monkeypatch.delenv("HEARQA_STORE_BACKEND", raising=False)
+        assert usando_banco_local() is True
+        caminho = local_store_path()
+        assert caminho is not None and caminho.suffix == ".db"
 
-    async def test_a_variavel_vazia_conta_como_ausente(self, monkeypatch) -> None:
+    async def test_a_variavel_vazia_cai_no_padrao_nao_na_nuvem(self, monkeypatch) -> None:
         """`HEARQA_LOCAL_STORE=""` é o que um shell deixa ao desexportar mal.
-        Tratar isso como "ligado" criaria um banco no diretório atual."""
+        Antes isso significava AWS; agora significa "o padrão" — o caminho que
+        funciona, em vez de um 500."""
         from hearqa_ai.shared.local_store import usando_banco_local
 
+        monkeypatch.delenv("HEARQA_STORE_BACKEND", raising=False)
         monkeypatch.setenv("HEARQA_LOCAL_STORE", "   ")
+        assert usando_banco_local() is True
+
+    async def test_a_nuvem_SO_com_pedido_explicito(self, monkeypatch) -> None:
+        """A saída de emergência, e a única forma de alcançar o DynamoDB: um
+        pedido escrito. Existe para a inversão ser reversível sem editar
+        código — não porque haja conta para falar com."""
+        from hearqa_ai.shared.local_store import local_store_path, usando_banco_local
+
+        monkeypatch.setenv("HEARQA_STORE_BACKEND", "aws")
+        assert local_store_path() is None
         assert usando_banco_local() is False

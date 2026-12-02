@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     youtube_api_key_prod: str = ""
     omdb_api_key: str = ""
 
+    # O BANCO LOCAL: o caminho do arquivo SQLite. Vazio = tenta o DynamoDB, que
+    # não existe mais (a conta foi cancelada em 2026-11-01), então na prática
+    # isto é obrigatório para o serviço funcionar.
+    #
+    # Declarado aqui porque `extra="ignore"` descartaria a chave do `.env` em
+    # silêncio — e `local_store/sqlite_table.local_store_path()` precisa
+    # encontrá-la. Sem a declaração, escrever a variável no `.env` não tinha
+    # efeito nenhum e o sintoma era um 500 de credencial AWS inválida.
+    hearqa_local_store: str = ""
+
     # Service identity — surfaces in logs + traces.
     service_name: str = "hearqa-ai"
     service_environment: Literal["local", "dev", "prod"] = Field(
