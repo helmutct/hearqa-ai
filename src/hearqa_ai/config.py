@@ -290,37 +290,45 @@ class Settings(BaseSettings):
     # now (it has the raw audio on the WebSocket data path; this Lambda
     # only sees the final transcript text).
 
-    # Cognito JWT validation — required when running behind a Lambda Function
-    # URL (no API Gateway authorizer). The Lambda fetches the pool's JWKS at
-    # cold start and validates the `Authorization: Bearer <jwt>` header.
-    cognito_user_pool_id: str = Field(
-        default="",
-        description="Cognito User Pool ID. Empty disables JWT validation (local-dev only).",
-    )
-    cognito_portal_client_id: str = Field(
-        default="",
-        description="Cognito App Client ID for the user portal. Used as the `aud` claim during JWT validation.",
-    )
-    cognito_admin_client_id: str = Field(
-        default="",
-        description="Cognito App Client ID for the admin panel. Accepted ONLY by admin-gated endpoints (require_admin), never by user endpoints. Empty disables admin-panel access to the AI service.",
-    )
-    cognito_alexa_client_id: str = Field(
-        default="",
-        description=(
-            "Cognito App Client ID for the Alexa skill's account linking. "
-            "Accepted ONLY by the Alexa endpoint, which passes it explicitly as "
-            "an extra audience — never by portal or admin endpoints. Amazon "
-            "exchanges the OAuth code on its own servers, so this client holds "
-            "a SECRET and issues ACCESS tokens (not id tokens). Empty means the "
-            "skill cannot resolve a linked user, which degrades to the "
-            "anonymous path rather than failing."
-        ),
-    )
-    cognito_domain: str = Field(
-        default="auth.hearqa.com",
-        description="Cognito Hosted UI custom domain. Used by the BFF auth router (/v1/auth/oauth/callback) for the server-side authorization-code→token exchange.",
-    )
+    # AUTENTICAÇÃO LOCAL, de um usuário.
+    #
+    # Era Cognito. A conta da AWS foi cancelada em 2026-11-01 e o projeto é
+    # pessoal, então o login virou o mais simples que ainda é honesto: um
+    # usuário, senha guardada como hash scrypt, sessão num JWT HS256 assinado
+    # aqui. Mesmo formato do token de TV e de party, que já eram locais.
+    #
+    # Quem clona define as duas variáveis. Vazias = login desligado: o
+    # `/v1/auth/login` recusa, e as rotas que exigem conta devolvem 401 em vez
+    # de deixar entrar — a direção segura para falhar.
+    #
+    #   AUTH_EMAIL          o endereço que loga
+    #   AUTH_PASSWORD_HASH  scrypt, formato `scrypt$<n>$<r>$<p>$<salt>$<hash>`
+    #                       (gere com `uv run python -m hearqa_ai.auth_bff.hash`)
+    #   AUTH_SIGNING_KEY    chave HS256 da sessão; vazia = login desligado
+    auth_email: str = Field(default="")
+    auth_password_hash: str = Field(default="")
+    auth_signing_key: str = Field(default="")
+    # Validade do token de sessão. Curta porque o refresh é um cookie
+    # HttpOnly e o cliente já renova sozinho.
+    auth_token_ttl_seconds: int = Field(default=3600)
+    auth_refresh_ttl_seconds: int = Field(default=60 * 60 * 24 * 30)
+
+    # ENTRAR COM O GOOGLE — opcional, e desligado por padrão.
+    #
+    # Google OIDC direto (`accounts.google.com`), não um provedor federado
+    # atrás de um pool de identidade: são duas variáveis e nenhuma conta em
+    # nuvem para criar. Quem clonar e quiser isto cria um OAuth client ID no
+    # Google Cloud Console (tipo "Web application"), põe as duas aqui, e
+    # registra o redirect `<seu-site>/auth/callback`.
+    #
+    # Vazias = o botão não aparece e `/v1/auth/google/*` responde 404. O login
+    # por senha continua sendo o caminho padrão.
+    #
+    # ⚠️ Só entra quem já é `AUTH_EMAIL`. O Google diz QUEM é a pessoa; quem
+    # decide se ela tem conta aqui é este arquivo. Sem isso, qualquer dono de
+    # conta Google entraria no portal de outra pessoa.
+    google_oauth_client_id: str = Field(default="")
+    google_oauth_client_secret: str = Field(default="")
 
     # Anthropic API key — used SOLELY by `shared/tokenizer.count_tokens()`
     # for exact Claude tokenization. Bedrock-runtime does not currently

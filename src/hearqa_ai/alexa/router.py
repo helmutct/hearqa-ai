@@ -1242,7 +1242,7 @@ async def _resolve_user(access_token: str | None) -> tuple[str | None, str | Non
     while `email` is what pins the TV control room (`alexa/tv.py`). Returning
     only the sub would leave TV commands unroutable.
 
-    The token is a Cognito access token issued through the same OAuth2 flow the
+    The token is an access token issued through the same OAuth2 flow the
     apps use — Login with Amazon is NOT required, verified against the live
     hosted UI (`/oauth2/authorize` 302s, `/oauth2/token` exists).
 
@@ -1266,78 +1266,31 @@ async def _resolve_user(access_token: str | None) -> tuple[str | None, str | Non
          * `validate_jwt` enforces the PRE-LAUNCH ALLOWLIST on the token's own
            email, and `_maintenance_allowed` returns False for a missing one.
 
-       So the email must be resolved BEFORE validation, not after. Measured
-       live on 2026-08-18: the founder's account is on the allowlist
-       (`AccessAllowed: true`), the turn arrived correctly linked, and the gate
-       still refused it — `user_email: <no-email>` — because the address it
-       needed was one HTTP call away and nobody had made it yet. Fetching it
-       afterwards, as this function first did, is too late by construction.
+       Medido ao vivo em 2026-08-18, quando o login era externo: a conta
+       estava liberada, o turno chegou vinculado, e o portão recusou —
+       `user_email: <no-email>` — porque o endereço estava a uma chamada HTTP
+       de distância e ninguém a fazia. Era preciso buscá-lo ANTES de validar.
 
-       Cognito's `/oauth2/userInfo` returns it, and the Alexa client already
-       requests the `email` scope.
+       Com o login local (2026-12) o problema desaparece por construção: todo
+       token que emitimos carrega `email`, então não há passo a esquecer.
     """
     if not access_token:
         return None, None
 
-    settings = get_settings()
-
-    # FIRST, because the allowlist check inside `validate_jwt` reads it.
-    email = await _email_from_userinfo(access_token)
-
     try:
         from hearqa_ai.shared.auth import validate_jwt
 
-        claims = validate_jwt(
-            f"Bearer {access_token}",
-            extra_audiences=(settings.cognito_alexa_client_id,),
-            known_email=email,
-        )
+        claims = validate_jwt(f"Bearer {access_token}")
     except Exception as exc:
-        # An expired or malformed link is the same as no link from here: answer
-        # what can be answered anonymously rather than failing the whole turn.
+        # Um vínculo expirado ou malformado é o mesmo que nenhum daqui:
+        # responde o que der anonimamente em vez de derrubar o turno.
         #
-        # THE REASON IS LOGGED. This used to swallow the exception entirely, so
-        # a rejected-but-valid token was indistinguishable from an expired one,
-        # and the actual cause (a client_id the validator had never been told
-        # about) could only be found by reading the validator's source.
+        # O MOTIVO VAI PARA O LOG. Isto engolia a exceção inteira, então um
+        # token recusado-mas-válido era indistinguível de um expirado.
         log.info("alexa_token_unusable", error=str(exc)[:160])
         return None, None
 
-    # `claims.email` wins when the token carried one (an id token does); the
-    # userInfo answer is the fallback for the access-token case.
-    return claims.sub, (claims.email or email)
+    # Os tokens locais sempre carregam `email` (ver `auth_bff/router.py`), então
+    # não há mais o passo de buscá-lo num endpoint OIDC externo.
+    return claims.sub, claims.email
 
-
-async def _email_from_userinfo(access_token: str) -> str | None:
-    """The signed-in address behind an access token, from Cognito's OIDC
-    endpoint.
-
-    `/oauth2/userInfo` is the standard way to turn an access token into profile
-    claims, and it is the only way from here: the email is simply not in the
-    token. Requires the `email` scope, which the Alexa client already requests.
-
-    Never raises. A failure here costs the ROOM (so playback degrades to the
-    "open the app" answer) but must not cost the turn.
-    """
-    settings = get_settings()
-    domain = (settings.cognito_domain or "").strip()
-    if not domain:
-        return None
-    try:
-        import httpx
-
-        async with httpx.AsyncClient(timeout=_USERINFO_TIMEOUT_S) as client:
-            resp = await client.get(
-                f"https://{domain}/oauth2/userInfo",
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
-            resp.raise_for_status()
-            email = (resp.json() or {}).get("email")
-    except Exception as exc:  # noqa: BLE001 - never break a turn on this
-        log.info("alexa_userinfo_failed", error=str(exc)[:120])
-        return None
-
-    if not email:
-        log.info("alexa_userinfo_no_email")
-        return None
-    return str(email)

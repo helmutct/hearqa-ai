@@ -3,7 +3,7 @@
 THE MODEL
 =========
 One TV in the room is the player. Everyone else's phone is a remote. Exactly
-ONE Cognito account is involved — the host's, already signed in on the TV via
+ONE account is involved — the host's, already signed in on the TV via
 the existing device-pairing flow. Every guest is account-less: they scan a QR,
 pick a name, and add songs.
 
@@ -165,7 +165,7 @@ def _mint_guest_token(
 def _display_name(authorization: str | None, email: str | None) -> str:
     """What to call this person on the television.
 
-    Cognito's `name` claim first (Google fills it; the sign-up form asks for
+    O claim `name` primeiro, quando houver
     it), then `given_name`, and only then the email handle — which is what this
     used to do unconditionally, so a room showed the local part of someone's
     address instead of their actual name.

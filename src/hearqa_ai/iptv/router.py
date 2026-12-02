@@ -120,17 +120,19 @@ require_iptv_permission = require_permission(Permission.IPTV)
 def require_admin(
     authorization: str | None = Header(default=None, alias="Authorization"),
 ) -> str:
-    """Gate operator-only endpoints: a valid Cognito JWT carrying the `hearqa-admins`
-    group. Returns the admin sub. 401 if the token is bad, 403 if not an admin."""
-    from hearqa_ai.config import get_settings
+    """Portão de rota operacional. Devolve o sub; 401 se o token for ruim.
+
+    Era um grupo `hearqa-admins` no Cognito, com um client_id de admin
+    separado. Com UMA conta, "operador" e "usuário" são a mesma pessoa — a
+    conta de `AUTH_EMAIL` —, então o que resta a conferir é se o token é
+    válido. O nome fica porque marca a INTENÇÃO: esta rota não é para o app,
+    é para quem mantém a instalação.
+    """
     from hearqa_ai.shared.auth import AuthError, validate_jwt
-    admin_aud = get_settings().cognito_admin_client_id
     try:
-        claims = validate_jwt(authorization, extra_audiences=(admin_aud,) if admin_aud else ())
+        claims = validate_jwt(authorization)
     except AuthError as exc:
         raise HTTPException(status_code=401, detail="Not authorized.") from exc
-    if "hearqa-admins" not in (claims.groups or ()):
-        raise HTTPException(status_code=403, detail="Admins only.")
     return claims.sub
 
 

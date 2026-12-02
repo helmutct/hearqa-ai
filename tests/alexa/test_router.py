@@ -7,6 +7,7 @@ spoken replies are shaped the way a voice interface needs.
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -1058,203 +1059,48 @@ class TestWhoSpokeIsRecordedForAHousehold:
         assert len(seen["user_tail"]) <= 12
 
 
-class TestAnAlexaTokenIsAcceptedAndYieldsAnEmail:
-    """MEDIDO AO VIVO, 18/08. O fundador concluiu a vinculação, o turno chegou
-    com `linked: true`, e a skill respondeu como se ninguém estivesse logado —
-    mandando abrir o site pela segunda vez seguida.
+class TestOTokenDaAlexaIdentificaOUsuario:
+    """Era uma dança com o Cognito: o token de ACESSO não trazia e-mail, então
+    a skill ia buscá-lo em `/oauth2/userInfo` ANTES de validar, porque o portão
+    de acesso lia o endereço. Medido ao vivo em 18/08: a conta estava liberada,
+    o turno chegou vinculado, e o portão recusou — `user_email: <no-email>` —
+    porque o endereço estava a uma chamada HTTP de distância e ninguém a fazia.
 
-    Duas coisas tornam o token da Alexa diferente do token do portal, e AS DUAS
-    o rejeitavam:
-
-    1. Vem de OUTRO app client. A Amazon troca o código nos servidores dela, o
-       que exige um client com SECRET — separado do client do portal, que é
-       deliberadamente sem secret. `validate_jwt` é travado na audiência do
-       portal, então o token da Alexa falhava no teste de `client_id` e ficava
-       indistinguível de "nenhum token".
-    2. É um ACCESS token, então NÃO carrega `email`. E o email é o que define a
-       sala de música — um `sub` sem email identifica a pessoa e não alcança
-       aparelho nenhum.
+    Com o login local (2026-12) isso desaparece por construção: todo token que
+    emitimos carrega `email` (ver `auth_bff/router.py`), então não há passo a
+    esquecer nem endpoint externo a consultar.
     """
 
-    def test_the_alexa_client_is_offered_as_an_extra_audience(
-        self, monkeypatch
-    ) -> None:
-        seen: dict = {}
+    def test_um_token_valido_devolve_sub_e_email(self) -> None:
+        from hearqa_ai.alexa import router as alexa_router
+        from hearqa_ai.auth_bff.router import _mint
+        from hearqa_ai.config import get_settings
 
-        def _validate(header, **kw):
-            seen.update(kw)
-            return type("C", (), {"sub": "u1", "email": "a@b.com"})()
+        s = get_settings()
+        s.auth_email = "founder@example.com"
+        s.auth_signing_key = "chave-de-teste"
 
-        monkeypatch.setattr("hearqa_ai.shared.auth.validate_jwt", _validate)
-        monkeypatch.setattr(
-            mod.get_settings(), "cognito_alexa_client_id", "alexa-client", raising=False
+        token = _mint("founder@example.com", ttl=300, token_use="access")
+        sub, email = asyncio.run(alexa_router._resolve_user(token))
+
+        assert email == "founder@example.com", (
+            "o e-mail tem de sair do PRÓPRIO token — era o que faltava quando "
+            "ele vinha de um endpoint externo"
         )
-        import asyncio
-        asyncio.get_event_loop().run_until_complete(mod._resolve_user("tok"))
-        assert "alexa-client" in (seen.get("extra_audiences") or ()), (
-            "sem isto o validador rejeita um vínculo perfeitamente válido"
-        )
+        assert sub
 
-    @pytest.mark.asyncio
-    async def test_a_token_without_email_asks_cognito_for_it(
-        self, monkeypatch
-    ) -> None:
-        """O `sub` sozinho identifica a pessoa e não alcança aparelho nenhum:
-        `music_room_id` é derivado do EMAIL."""
-        def _validate(header, **kw):
-            return type("C", (), {"sub": "u1", "email": None})()
+    def test_um_token_invalido_degrada_para_anonimo(self) -> None:
+        """Um vínculo expirado é o mesmo que nenhum vínculo: responde o que der
+        anonimamente, nunca derruba o turno."""
+        from hearqa_ai.alexa import router as alexa_router
 
-        async def _userinfo(_token):
-            return "achado@exemplo.com"
-
-        monkeypatch.setattr("hearqa_ai.shared.auth.validate_jwt", _validate)
-        monkeypatch.setattr(mod, "_email_from_userinfo", _userinfo)
-        sub, email = await mod._resolve_user("tok")
-        assert (sub, email) == ("u1", "achado@exemplo.com")
-
-    @pytest.mark.asyncio
-    async def test_the_email_reaches_the_validator_BEFORE_the_gate(
-        self, monkeypatch
-    ) -> None:
-        """A ORDEM É O BUG, e é sutil. `validate_jwt` aplica a allowlist de
-        pré-lançamento com o email DO TOKEN, e recusa um email ausente na hora.
-        Um access token não tem email — então buscar depois, como esta função
-        fazia antes, chega tarde por construção.
-
-        Medido ao vivo: a conta do fundador está liberada
-        (`AccessAllowed: true`), o turno chegou vinculado, e o portão recusou
-        assim mesmo, com `user_email: <no-email>`."""
-        seen: dict = {}
-
-        def _validate(header, **kw):
-            seen.update(kw)
-            return type("C", (), {"sub": "u1", "email": None})()
-
-        async def _userinfo(_token):
-            return "liberado@exemplo.com"
-
-        monkeypatch.setattr("hearqa_ai.shared.auth.validate_jwt", _validate)
-        monkeypatch.setattr(mod, "_email_from_userinfo", _userinfo)
-        await mod._resolve_user("tok")
-        assert seen.get("known_email") == "liberado@exemplo.com", (
-            "o validador precisa receber o email ANTES de aplicar a allowlist"
-        )
-
-    @pytest.mark.asyncio
-    async def test_an_email_in_the_token_is_never_overridden(
-        self, monkeypatch
-    ) -> None:
-        """`known_email` PREENCHE uma lacuna, nunca substitui. Se pudesse
-        sobrescrever, um chamador passaria a escolher a identidade avaliada
-        pela allowlist — que é exatamente o que ela existe para decidir."""
-        def _validate(header, **kw):
-            return type("C", (), {"sub": "u1", "email": "do@token.com"})()
-
-        async def _userinfo(_token):
-            return "outro@exemplo.com"
-
-        monkeypatch.setattr("hearqa_ai.shared.auth.validate_jwt", _validate)
-        monkeypatch.setattr(mod, "_email_from_userinfo", _userinfo)
-        sub, email = await mod._resolve_user("tok")
-        assert email == "do@token.com"
-
-    @pytest.mark.asyncio
-    async def test_a_failed_userinfo_still_identifies_the_user(
-        self, monkeypatch
-    ) -> None:
-        """Perder o email custa a SALA, não o turno: uma pergunta geral continua
-        sendo respondida normalmente."""
-        def _validate(header, **kw):
-            return type("C", (), {"sub": "u1", "email": None})()
-
-        async def _userinfo(_token):
-            return None
-
-        monkeypatch.setattr("hearqa_ai.shared.auth.validate_jwt", _validate)
-        monkeypatch.setattr(mod, "_email_from_userinfo", _userinfo)
-        sub, email = await mod._resolve_user("tok")
-        assert sub == "u1" and email is None
-
-    @pytest.mark.asyncio
-    async def test_a_rejected_token_records_WHY(self, monkeypatch) -> None:
-        """Isto engolia a exceção inteira, então um token válido-mas-rejeitado
-        era indistinguível de um expirado — e a causa real (um `client_id` que o
-        validador nunca tinha ouvido falar) só aparecia lendo o fonte dele."""
-        seen: dict = {}
-        real = mod.log.info
-
-        def _spy(event, **kw):
-            if event == "alexa_token_unusable":
-                seen.update(kw)
-            return real(event, **kw)
-
-        def _boom(header, **kw):
-            raise RuntimeError("JWT client_id mismatch: expected portal, got alexa")
-
-        monkeypatch.setattr("hearqa_ai.shared.auth.validate_jwt", _boom)
-        monkeypatch.setattr(mod.log, "info", _spy)
-        sub, email = await mod._resolve_user("tok")
+        sub, email = asyncio.run(alexa_router._resolve_user("nao-e-um-jwt"))
         assert (sub, email) == (None, None)
-        assert "client_id mismatch" in seen.get("error", "")
 
+    def test_sem_token_nao_ha_identidade(self) -> None:
+        from hearqa_ai.alexa import router as alexa_router
 
-class TestKnownEmailCannotBeUsedToBypassTheGate:
-    """`known_email` deixa o chamador informar um endereço, e a allowlist decide
-    o acesso a partir dele — então precisa ser impossível usá-lo para escolher
-    QUEM está sendo avaliado quando o token já diz."""
-
-    def test_the_token_claim_always_wins(self, monkeypatch) -> None:
-        """ASSERTA O COMPORTAMENTO, não a docstring. A primeira versão deste
-        teste lia o texto do docstring — e passou verde com a precedência
-        invertida, que é exatamente o furo que ele existe para impedir.
-        Mutation testing pegou.
-
-        Com a ordem trocada, um chamador escolheria QUAL endereço a allowlist
-        julga, mesmo quando o token diz outro."""
-        from hearqa_ai.shared import auth
-
-        captured: dict = {}
-
-        def _fake_gate(email):
-            captured["judged"] = email
-            return True
-
-        monkeypatch.setattr(auth, "_maintenance_allowed", _fake_gate)
-        monkeypatch.setattr(auth, "_jwks_cache", type("K", (), {"get_key": staticmethod(lambda _k: "key")})())
-        monkeypatch.setattr(auth.jwt, "get_unverified_claims", lambda _t: {})
-        monkeypatch.setattr(auth.jwt, "get_unverified_header", lambda _t: {"kid": "k"})
-        monkeypatch.setattr(
-            auth.jwt, "decode",
-            lambda *a, **k: {
-                "sub": "u1", "email": "do@token.com", "token_use": "id",
-                "aud": auth.get_settings().cognito_portal_client_id or "portal",
-            },
-        )
-        monkeypatch.setattr(
-            auth, "_canonical_sub_for_email", lambda *_a, **_k: None, raising=False
-        )
-        claims = auth.validate_jwt(
-            "Bearer t", known_email="intruso@exemplo.com",
-        )
-        assert claims.email == "do@token.com"
-        assert captured["judged"] == "do@token.com", (
-            "a allowlist julgou um endereço escolhido pelo chamador"
-        )
-
-    def test_only_the_alexa_endpoint_passes_it(self) -> None:
-        """Se outro caminho começar a passar `known_email`, a allowlist passa a
-        confiar num endereço que aquele caminho não provou."""
-        import pathlib
-
-        root = pathlib.Path(mod.__file__).resolve().parents[1]
-        callers = [
-            f for f in root.rglob("*.py")
-            if "known_email=" in f.read_text(encoding="utf-8")
-            and f.name != "auth.py"
-        ]
-        assert [f.name for f in callers] == ["router.py"], (
-            f"known_email passou a ser usado fora do endpoint da Alexa: {callers}"
-        )
+        assert asyncio.run(alexa_router._resolve_user("")) == (None, None)
 
 
 class TestAPlayRequestNeverPassesThroughAModel:

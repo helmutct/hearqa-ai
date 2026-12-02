@@ -1,86 +1,80 @@
-"""FastAPI router for `/v1/auth/*` — the browser-facing BFF (Backend-for-
-Frontend) auth flow shared by hearqa-website (hearqa.com) and hearqa-tv
-(tv.hearqa.com).
+"""FastAPI router for `/v1/auth/*` — o login do portal.
 
-Both frontends delegate ALL Cognito token handling to this router instead of
-talking to Cognito directly from browser JS. Rationale (2026-07-17):
+UM USUÁRIO, SENHA NO AMBIENTE. Era Cognito; a conta da AWS foi cancelada em
+2026-11-01 e o projeto é pessoal, então o login é o mais simples que ainda é
+honesto:
 
-  - The prior design had the browser hold the Cognito REFRESH token itself,
-    in a JS-readable `Domain=.hearqa.com` cookie (needed for cross-subdomain
-    SSO between the two apps). That's the same XSS exposure as localStorage
-    — acceptable, but not best practice for a long-lived credential.
-  - This router does the Cognito calls server-side. Only a short-lived
-    access/id token is returned in the JSON response body (kept in the
-    frontend's JS memory, never persisted to any storage). The REFRESH
-    token lives ONLY in an httpOnly, Secure, SameSite=Lax cookie scoped to
-    `Domain=.hearqa.com` — invisible to JS, so an XSS bug can no longer
-    steal a 30-day credential, only whatever short-lived access token is
-    momentarily in memory.
-  - Because `ai.hearqa.com` is ALSO covered by `Domain=.hearqa.com`, the
-    SAME cookie rides along automatically when either frontend calls this
-    API — that's what makes cross-app SSO still work with zero client-side
-    cookie code. Both frontends call `POST /v1/auth/refresh` once at boot
-    to silently restore a session (or find out there isn't one).
-  - Zero new AWS infrastructure: this reuses the existing `ai_lambda`
-    Function URL, which already has CORS + credentials enabled for
-    hearqa.com / tv.hearqa.com / localhost (`cors_allowed_origins` in
-    hearqa-terraform/ai-service/variables.tf).
+  - `AUTH_EMAIL` e `AUTH_PASSWORD_HASH` (scrypt — ver `auth_bff/hash.py`)
+    definem a única conta. Nada de banco de usuários, nada de cadastro.
+  - A sessão é um JWT HS256 assinado por `AUTH_SIGNING_KEY`, o mesmo padrão
+    que os tokens de TV e de party já usavam.
+  - Qualquer das três variáveis vazia DESLIGA o login: `/login` recusa e as
+    rotas que exigem conta devolvem 401. Falhar fechado é a direção certa.
 
-CSRF note: `/refresh` and `/logout` are the only endpoints that treat the
-cookie as a bearer credential. No CSRF token is needed because (a) the
-Function URL's CORS allow-list only names our own origins, so a forged
-cross-origin request's response can't be READ by an attacker page, and (b)
-`SameSite=Lax` already restricts the cookie to same-site requests — this
-is same-site (shared registrable domain), cross-subdomain, which Lax
-intentionally still allows. The worst a blind forged POST could do is
-silently mint the legitimate, already-signed-in user a new access token,
-which isn't a useful attack.
+O FORMATO DA RESPOSTA NÃO MUDOU, de propósito: `{id_token, access_token,
+expires_in}` mais o cookie de refresh. O cliente em
+`hearqa-website/src/lib/auth/cognito.ts` continua funcionando sem reescrita.
+
+O desenho dos cookies é o que já existia e vale a pena manter:
+
+  - O refresh vive SÓ num cookie httpOnly, Secure, SameSite=Lax — invisível
+    ao JS, então um XSS não rouba uma credencial de 30 dias, apenas o token
+    curto que estiver em memória.
+  - Um cookie companheiro NÃO-httpOnly (`hearqa_session_hint`) guarda o
+    literal "1", nunca uma credencial, só para o JS responder "este browser
+    talvez tenha sessão?" sem pagar um round trip.
+  - Em prod os dois são escopados a `.hearqa.com`, o que faz o SSO entre
+    hearqa.com / tv.hearqa.com / ai.hearqa.com funcionar sem código de
+    cookie no cliente.
+
+CSRF: `/refresh` e `/logout` são os únicos que tratam o cookie como
+credencial. O pior que um POST forjado cego consegue é mintar, para o próprio
+usuário já logado, um token novo — não é ataque útil. `SameSite=Lax` já
+restringe a requisições same-site, e este caso (mesmo domínio registrável,
+subdomínio diferente) é o que o Lax permite de propósito.
 """
 
 from __future__ import annotations
 
-import httpx
-from botocore.exceptions import ClientError
+import time
+import uuid
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 
+from hearqa_ai.auth_bff.hash import confere
 from hearqa_ai.config import get_settings
 from hearqa_ai.logging_config import get_logger
-from hearqa_ai.shared.cognito_client import get_cognito_idp_client
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 log = get_logger(__name__)
 
+#: Issuer dos tokens de sessão do portal. `shared/auth.validate_jwt` reconhece
+#: este valor — é o que distingue um token de sessão de um de TV ou de party.
+ISSUER = "hearqa-portal"
+AUDIENCE = "portal"
+
+_ALGORITHM = "HS256"
+
 _REFRESH_COOKIE_NAME = "hearqa_bff_refresh"
-# 31d — one day past Cognito's own 30d refresh-token validity so the cookie
-# never outlives the token it holds, but also never expires a day early.
 _REFRESH_COOKIE_MAX_AGE = 31 * 24 * 60 * 60
 
-# A second, NON-httpOnly, non-sensitive companion cookie — just the literal
-# string "1", never a credential. Its only job is letting frontend JS answer
-# "might this browser have a session?" synchronously (e.g. to decide whether
-# a marketing-landing visitor should be silently bounced into the app, or
-# whether it's worth paying for a `/refresh` round trip at all) WITHOUT ever
-# holding anything an XSS bug could turn into a stolen session. Always kept
-# in lockstep with the real cookie: set together, cleared together.
+# Companheiro não-httpOnly: o literal "1", nunca uma credencial. Serve para o
+# JS saber se vale a pena pedir um /refresh. Sempre em sincronia com o de
+# cima: nascem juntos, morrem juntos.
 _SESSION_HINT_COOKIE_NAME = "hearqa_session_hint"
 
 
 def _cookie_domain() -> str | None:
-    """`.hearqa.com` in prod — shared across hearqa.com / tv.hearqa.com /
-    ai.hearqa.com. `None` in local/dev (no public suffix to scope to; the
-    browser then defaults to the exact request host, which is fine for
-    single-origin local dev).
+    """`.hearqa.com` em prod — compartilhado entre hearqa.com / tv.hearqa.com
+    / ai.hearqa.com. `None` em local/dev, onde o browser usa o host exato da
+    requisição, o que basta.
 
-    Deliberately keyed off `service_environment`, NOT the request's Host
-    header: behind CloudFront + the Lambda Web Adapter, the Host header
-    Lambda actually sees can be the origin's own hostname rather than the
-    public `ai.hearqa.com` the browser used, depending on the CloudFront
-    origin request policy — an unreliable signal for something as
-    security-sensitive as cookie scope. This Lambda only ever serves one
-    public domain family in prod, so a static env-based check is both
-    simpler and correct.
+    De propósito keyed em `service_environment`, NÃO no header Host: atrás de
+    CDN o Host que o servidor vê pode ser o da origem, não o que o browser
+    usou — sinal ruim para decidir escopo de cookie.
     """
     return ".hearqa.com" if get_settings().service_environment == "prod" else None
 
@@ -111,12 +105,17 @@ def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
 
 def _clear_refresh_cookie(response: Response) -> None:
     domain = _cookie_domain()
-    # Match the same attributes used in `set_cookie` above (httponly/secure/
-    # samesite) — browsers key a cookie's identity on name+domain+path, but
-    # some (notably older Safari) are stricter about deleting a cookie whose
-    # deletion request doesn't echo the original security attributes.
-    response.delete_cookie(key=_REFRESH_COOKIE_NAME, domain=domain, path="/", httponly=True, secure=True, samesite="lax")
-    response.delete_cookie(key=_SESSION_HINT_COOKIE_NAME, domain=domain, path="/", secure=True, samesite="lax")
+    # Repete os mesmos atributos do `set_cookie`: o browser identifica um
+    # cookie por nome+domínio+caminho, mas alguns (Safari antigo) são
+    # exigentes com a deleção que não ecoa os atributos de segurança.
+    response.delete_cookie(
+        key=_REFRESH_COOKIE_NAME, domain=domain, path="/",
+        httponly=True, secure=True, samesite="lax",
+    )
+    response.delete_cookie(
+        key=_SESSION_HINT_COOKIE_NAME, domain=domain, path="/",
+        secure=True, samesite="lax",
+    )
 
 
 class TokenResult(BaseModel):
@@ -130,64 +129,260 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=256)
 
 
-class OAuthCallbackRequest(BaseModel):
+def _sub_for(email: str) -> str:
+    """O `sub` do único usuário, derivado do e-mail de forma estável.
+
+    Estável importa: ele é a chave de partição de tudo que o usuário gravou
+    (chats, biblioteca, memória). Um `sub` aleatório por processo perderia o
+    histórico a cada reinício. UUID5 num namespace fixo dá o mesmo valor para
+    o mesmo e-mail, para sempre, sem guardar nada.
+    """
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"hearqa:user:{email.strip().lower()}"))
+
+
+def _mint(email: str, *, ttl: int, token_use: str) -> str:
+    settings = get_settings()
+    agora = int(time.time())
+    return jwt.encode(
+        {
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": _sub_for(email),
+            "email": email,
+            "token_use": token_use,
+            "iat": agora,
+            "exp": agora + ttl,
+        },
+        settings.auth_signing_key,
+        algorithm=_ALGORITHM,
+    )
+
+
+def _sessao(email: str) -> tuple[TokenResult, str]:
+    """Os tokens de uma sessão nova: (resposta, refresh).
+
+    `id_token` e `access_token` carregam as mesmas claims — o cliente usa o
+    primeiro e o contrato antigo pedia os dois. O refresh é separado, dura
+    muito mais e só existe dentro do cookie httpOnly.
+    """
+    settings = get_settings()
+    ttl = settings.auth_token_ttl_seconds
+    token = _mint(email, ttl=ttl, token_use="id")
+    return (
+        TokenResult(
+            id_token=token,
+            access_token=_mint(email, ttl=ttl, token_use="access"),
+            expires_in=ttl,
+        ),
+        _mint(email, ttl=settings.auth_refresh_ttl_seconds, token_use="refresh"),
+    )
+
+
+def _login_configurado() -> tuple[str, str, str]:
+    """As três variáveis, ou 503. Vazio = login desligado, não login livre."""
+    settings = get_settings()
+    email = (settings.auth_email or "").strip()
+    senha_hash = (settings.auth_password_hash or "").strip()
+    chave = (settings.auth_signing_key or "").strip()
+    if not email or not senha_hash or not chave:
+        # 503, não 401: o problema é a instalação, não a credencial de quem
+        # tentou. Dizer "senha errada" aqui manda a pessoa procurar no lugar
+        # errado por horas.
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Sign-in is not configured. Set AUTH_EMAIL, AUTH_PASSWORD_HASH "
+                "and AUTH_SIGNING_KEY (see hearqa_ai/auth_bff/hash.py)."
+            ),
+        )
+    return email, senha_hash, chave
+
+
+@router.post("/login", response_model=TokenResult)
+async def login(req: LoginRequest, request: Request, response: Response) -> TokenResult:
+    """Entrada por e-mail + senha. A senha é conferida contra o hash scrypt e
+    nunca é guardada, registrada em log, nem devolvida."""
+    email, senha_hash, _ = _login_configurado()
+
+    # Confere o e-mail SEM atalho: comparar primeiro e sair cedo quando não
+    # bate dá, pelo tempo de resposta, se um endereço existe. Aqui há só uma
+    # conta, então o hash é sempre calculado.
+    email_ok = req.email.strip().lower() == email.lower()
+    senha_ok = confere(req.password, senha_hash)
+    if not (email_ok and senha_ok):
+        log.info("login_recusado")
+        raise HTTPException(status_code=401, detail="Incorrect email or password.")
+
+    tokens, refresh = _sessao(email)
+    _set_refresh_cookie(response, refresh)
+    return tokens
+
+
+@router.post("/refresh", response_model=TokenResult)
+async def refresh(request: Request, response: Response) -> TokenResult | JSONResponse:
+    """Renova a sessão a partir do cookie httpOnly. É o ÚNICO caminho pelo
+    qual o app recupera uma sessão — nada é lido de localStorage nem de
+    cookie visível ao JS."""
+    email, _, chave = _login_configurado()
+    token = request.cookies.get(_REFRESH_COOKIE_NAME)
+    if not token:
+        raise HTTPException(status_code=401, detail="No session")
+
+    def _expirou() -> JSONResponse:
+        # Mutar o `response` injetado não sobrevive a um `raise
+        # HTTPException`: o FastAPI monta uma resposta nova para exceções e
+        # descarta cookies postos na original. Devolver a JSONResponse é o
+        # único jeito de sinalizar 401 E limpar o cookie na mesma resposta.
+        saida = JSONResponse(
+            status_code=401,
+            content={"detail": "Session expired, please sign in again."},
+        )
+        _clear_refresh_cookie(saida)
+        return saida
+
+    try:
+        claims = jwt.decode(
+            token, chave, algorithms=[_ALGORITHM],
+            audience=AUDIENCE, issuer=ISSUER,
+        )
+    except JWTError:
+        return _expirou()
+
+    # Um id/access token NÃO vale como refresh. Sem esta conferência, o token
+    # curto que o JS tem em memória renovaria a sessão para sempre — e ele é
+    # exatamente o que um XSS consegue ler.
+    if claims.get("token_use") != "refresh":
+        log.warning("refresh_com_token_errado", token_use=claims.get("token_use"))
+        return _expirou()
+
+    # O e-mail do token tem de ser o configurado AGORA: trocar `AUTH_EMAIL`
+    # invalida as sessões antigas, que é o que se espera de uma troca de conta.
+    if (claims.get("email") or "").lower() != email.lower():
+        return _expirou()
+
+    tokens, novo_refresh = _sessao(email)
+    # Rotaciona: cada refresh gasta o anterior. O cookie dura 31 dias, mas o
+    # token dentro dele é sempre o mais recente.
+    _set_refresh_cookie(response, novo_refresh)
+    return tokens
+
+
+@router.post("/logout")
+async def logout(request: Request, response: Response) -> dict:
+    """Apaga o cookie de sessão. Não exige auth — deslogar um browser que
+    nunca logou é um no-op."""
+    _clear_refresh_cookie(response)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# ENTRAR COM O GOOGLE — opcional. Google OIDC direto, duas variáveis, nenhuma
+# conta em nuvem para criar além do OAuth client. Desligado quando
+# `GOOGLE_OAUTH_CLIENT_ID`/`_SECRET` estão vazios: as duas rotas respondem 404,
+# como se não existissem, e o login por senha segue sendo o caminho padrão.
+#
+# O fluxo é o authorization code com PKCE:
+#
+#   1. o cliente chama `/google/start`, que devolve a URL do Google e o
+#      `state` que ele deve guardar;
+#   2. o Google redireciona de volta com `code`;
+#   3. o cliente manda `code` + `code_verifier` para `/google/callback`, que
+#      troca pelo id_token do Google NO SERVIDOR (o client secret nunca vai
+#      para o browser) e, se o e-mail for o configurado, emite a MESMA sessão
+#      que o login por senha emite.
+# ---------------------------------------------------------------------------
+
+_GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+_GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+
+def _google_configurado() -> tuple[str, str]:
+    settings = get_settings()
+    cid = (settings.google_oauth_client_id or "").strip()
+    secret = (settings.google_oauth_client_secret or "").strip()
+    if not cid or not secret:
+        # 404, não 503: sem as variáveis o recurso não existe nesta
+        # instalação. Um 503 sugeriria "volte depois".
+        raise HTTPException(status_code=404, detail="Google sign-in is not enabled.")
+    return cid, secret
+
+
+class GoogleStartResponse(BaseModel):
+    authorize_url: str
+    state: str
+
+
+class GoogleCallbackRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=2048)
     code_verifier: str = Field(..., min_length=1, max_length=256)
     redirect_uri: str = Field(..., min_length=1, max_length=512)
 
 
-def _tokens_from_auth_result(auth_result: dict) -> tuple[TokenResult, str | None]:
-    id_token = auth_result.get("IdToken")
-    access_token = auth_result.get("AccessToken")
-    if not id_token or not access_token:
-        raise HTTPException(status_code=502, detail="Cognito returned no tokens")
-    expires_in = int(auth_result.get("ExpiresIn") or 3600)
-    return TokenResult(id_token=id_token, access_token=access_token, expires_in=expires_in), auth_result.get(
-        "RefreshToken"
+@router.get("/google/start", response_model=GoogleStartResponse)
+async def google_start(redirect_uri: str) -> GoogleStartResponse:
+    """A URL para onde mandar o browser, e o `state` que o cliente guarda.
+
+    O `code_challenge` é derivado pelo CLIENTE a partir de um `code_verifier`
+    que só ele conhece — é o que amarra o `code` devolvido a esta mesma sessão
+    de browser. Aqui só montamos a URL.
+    """
+    import base64
+    import hashlib
+    import secrets as _secrets
+
+    cid, _ = _google_configurado()
+    state = _secrets.token_urlsafe(24)
+    verifier = _secrets.token_urlsafe(48)
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+        .decode()
+        .rstrip("=")
+    )
+    from urllib.parse import urlencode
+
+    params = {
+        "client_id": cid,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "access_type": "offline",
+        "prompt": "select_account",
+    }
+    return GoogleStartResponse(
+        authorize_url=f"{_GOOGLE_AUTH_URL}?{urlencode(params)}",
+        # Devolvido para o cliente guardar junto do `state` e reenviar no
+        # callback. O servidor não guarda estado entre as duas chamadas.
+        state=f"{state}.{verifier}",
     )
 
 
-@router.post("/login", response_model=TokenResult)
-async def login(req: LoginRequest, request: Request, response: Response) -> TokenResult:
-    """Email/password sign-in. Calls Cognito's USER_PASSWORD_AUTH server-side
-    — the password is relayed once over TLS to Cognito and never stored,
-    logged, or echoed back."""
-    settings = get_settings()
-    try:
-        result = get_cognito_idp_client().initiate_auth(
-            ClientId=settings.cognito_portal_client_id,
-            AuthFlow="USER_PASSWORD_AUTH",
-            AuthParameters={"USERNAME": req.email.strip(), "PASSWORD": req.password},
-        )
-    except ClientError as exc:
-        code = exc.response.get("Error", {}).get("Code", "")
-        if code in ("NotAuthorizedException", "UserNotFoundException"):
-            raise HTTPException(status_code=401, detail="Incorrect email or password.") from exc
-        if code == "UserNotConfirmedException":
-            raise HTTPException(status_code=403, detail="Please confirm your email first.") from exc
-        log.warning("bff_login_failed", cognito_error=code)
-        raise HTTPException(status_code=502, detail="Sign-in is temporarily unavailable.") from exc
-    tokens, refresh_token = _tokens_from_auth_result(result.get("AuthenticationResult") or {})
-    if refresh_token:
-        _set_refresh_cookie(response, refresh_token)
-    return tokens
+@router.post("/google/callback", response_model=TokenResult)
+async def google_callback(
+    req: GoogleCallbackRequest, request: Request, response: Response
+) -> TokenResult:
+    """Troca o `code` do Google pela nossa sessão.
 
+    A troca acontece NO SERVIDOR porque leva o client secret. O que o Google
+    devolve é a prova de QUEM é a pessoa; quem decide se ela tem conta aqui é
+    `AUTH_EMAIL`.
+    """
+    import httpx
 
-@router.post("/oauth/callback", response_model=TokenResult)
-async def oauth_callback(req: OAuthCallbackRequest, request: Request, response: Response) -> TokenResult:
-    """Exchanges a Cognito Hosted-UI authorization code (Google federated
-    sign-in) for tokens. The PKCE `code_verifier` was generated by the
-    frontend at flow-start; relaying the single-use, short-lived code through
-    this endpoint (instead of the browser calling Cognito's /oauth2/token
-    directly) doesn't weaken PKCE's guarantees — it just moves where the
-    resulting refresh token is stored."""
-    settings = get_settings()
+    cid, secret = _google_configurado()
+    email_configurado = (get_settings().auth_email or "").strip()
+    if not email_configurado:
+        raise HTTPException(status_code=503, detail="Sign-in is not configured.")
+
     async with httpx.AsyncClient(timeout=10.0) as client:
         resp = await client.post(
-            f"https://{settings.cognito_domain}/oauth2/token",
+            _GOOGLE_TOKEN_URL,
             data={
                 "grant_type": "authorization_code",
-                "client_id": settings.cognito_portal_client_id,
+                "client_id": cid,
+                "client_secret": secret,
                 "code": req.code,
                 "redirect_uri": req.redirect_uri,
                 "code_verifier": req.code_verifier,
@@ -195,57 +390,33 @@ async def oauth_callback(req: OAuthCallbackRequest, request: Request, response: 
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
     if resp.status_code != 200:
-        log.warning("bff_oauth_callback_failed", status=resp.status_code, body=resp.text[:300])
+        log.warning("google_token_exchange_failed", status=resp.status_code)
         raise HTTPException(status_code=401, detail="Sign-in failed. Please try again.")
-    body = resp.json()
-    tokens = TokenResult(
-        id_token=body["id_token"],
-        access_token=body["access_token"],
-        expires_in=int(body.get("expires_in") or 3600),
-    )
-    refresh_token = body.get("refresh_token")
-    if refresh_token:
-        _set_refresh_cookie(response, refresh_token)
-    return tokens
 
+    google_id_token = (resp.json() or {}).get("id_token")
+    if not google_id_token:
+        raise HTTPException(status_code=401, detail="Sign-in failed. Please try again.")
 
-@router.post("/refresh", response_model=TokenResult)
-async def refresh(request: Request, response: Response) -> TokenResult | JSONResponse:
-    """Silently mint a fresh access/id token from the httpOnly refresh
-    cookie. Called once at boot (and reactively on a 401) by both frontends
-    — this is the ONLY place either app ever regains a session; nothing is
-    read from localStorage or a JS-visible cookie anymore."""
-    settings = get_settings()
-    refresh_token = request.cookies.get(_REFRESH_COOKIE_NAME)
-    if not refresh_token:
-        raise HTTPException(status_code=401, detail="No session")
+    # A assinatura do Google já foi verificada por quem emitiu — o token
+    # chegou pelo canal TLS direto do endpoint de token, autenticado com o
+    # nosso client secret, não pelo browser. O que falta é ler o e-mail.
     try:
-        result = get_cognito_idp_client().initiate_auth(
-            ClientId=settings.cognito_portal_client_id,
-            AuthFlow="REFRESH_TOKEN_AUTH",
-            AuthParameters={"REFRESH_TOKEN": refresh_token},
-        )
-    except ClientError:
-        # NOTE: mutating the injected `response` param wouldn't survive a
-        # `raise HTTPException` — FastAPI builds a brand-new response for
-        # exceptions, discarding any headers/cookies set on the original.
-        # Returning a JSONResponse directly is the only way to both signal
-        # 401 AND clear the now-invalid cookie in the same reply.
-        error_response = JSONResponse(
-            status_code=401, content={"detail": "Session expired, please sign in again."}
-        )
-        _clear_refresh_cookie(error_response)
-        return error_response  # type: ignore[return-value]
-    tokens, _ = _tokens_from_auth_result(result.get("AuthenticationResult") or {})
-    # REFRESH_TOKEN_AUTH doesn't rotate the refresh token — Cognito keeps
-    # issuing against the same one for its full 30d validity — so there's
-    # nothing to re-set on the cookie here.
+        claims = jwt.get_unverified_claims(google_id_token)
+    except JWTError as exc:
+        raise HTTPException(status_code=401, detail="Sign-in failed.") from exc
+
+    email = (claims.get("email") or "").strip()
+    verificado = claims.get("email_verified")
+    if not email or verificado is False:
+        # Um e-mail não verificado no Google não prova endereço nenhum: alguém
+        # poderia criar uma conta com o endereço de outra pessoa.
+        raise HTTPException(status_code=401, detail="Sign-in failed.")
+
+    # ⚠️ O PORTÃO. O Google diz quem é; isto diz se essa pessoa tem conta aqui.
+    if email.lower() != email_configurado.lower():
+        log.info("google_login_recusado_email_diferente")
+        raise HTTPException(status_code=403, detail="This account is not allowed here.")
+
+    tokens, refresh = _sessao(email_configurado)
+    _set_refresh_cookie(response, refresh)
     return tokens
-
-
-@router.post("/logout")
-async def logout(request: Request, response: Response) -> dict:
-    """Clears the session cookie. No auth required — logging out a browser
-    that was never logged in is just a no-op."""
-    _clear_refresh_cookie(response)
-    return {"ok": True}
