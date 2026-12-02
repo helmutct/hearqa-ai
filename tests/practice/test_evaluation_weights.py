@@ -115,11 +115,7 @@ async def test_evaluate_endpoint_forwards_the_intent(monkeypatch) -> None:
         yield {"kind": "text", "text": '{"score": 80, "maxScore": 100}'}
         yield {"kind": "stop", "input_tokens": 1, "output_tokens": 1}
 
-    async def fake_report(*args, **kwargs):
-        return None
-
     monkeypatch.setattr(practice_router, "stream_claude_response", fake_stream)
-    monkeypatch.setattr(practice_router, "report_ai_usage", fake_report)
 
     await practice_router.evaluate_answer(
         EvaluationRequest(
@@ -130,7 +126,6 @@ async def test_evaluate_endpoint_forwards_the_intent(monkeypatch) -> None:
             userIntent="a sales call with a sceptical client",
         ),
         _user_sub="user-test",
-        authorization=None,
     )
 
     prompt = "\n".join(str(m.get("content", "")) for m in captured["messages"])

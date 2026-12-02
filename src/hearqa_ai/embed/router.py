@@ -24,7 +24,7 @@ log = get_logger(__name__)
 # SERVICE-TO-SERVICE ONLY.
 #
 # These routes spend Bedrock/Titan inference and have NO per-user budget behind
-# them (`cached_budget_precheck` is per-user and needs auth, so it cannot
+# them (a per-user budget check would need auth, so it cannot
 # apply). They were written as internal calls and carried no auth dependency at
 # all, on the assumption that `X-Origin-Verify` was the perimeter — but that is
 # a CloudFront ORIGIN custom header, added by the CDN to every request from

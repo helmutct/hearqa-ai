@@ -55,15 +55,6 @@ def _bypass_auth_and_rag(monkeypatch: pytest.MonkeyPatch) -> None:
     so we can drive the tool_use loop with a fixed user_id + doc_ids
     without standing up the Java precheck dependency."""
 
-    class _FakePrecheck:
-        remaining_ai_calls_today = 100
-        session_status = "ACTIVE"
-
-    async def _ok_precheck(*_a: Any, **_kw: Any) -> Any:
-        return _FakePrecheck()
-
-    monkeypatch.setattr(router_module, "cached_ai_precheck", _ok_precheck)
-
     class _FakeClaims:
         sub = "user-1"
         # The permission gate reads claims.email; without it every

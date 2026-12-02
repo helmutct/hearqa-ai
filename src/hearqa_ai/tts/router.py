@@ -8,13 +8,12 @@ HTTP delivery dominate).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from hearqa_ai.chats.router import get_user_sub
 from hearqa_ai.logging_config import get_logger
-from hearqa_ai.shared.usage import report_audio_usage
 from hearqa_ai.tts.polly import (
     LOCALE_TO_POLLY_VOICE,
     SynthesisError,
@@ -69,15 +68,11 @@ async def list_voices(user_sub: str = Depends(get_user_sub)) -> dict[str, list[d
 async def synthesize(
     req: SynthesizeRequest,
     user_sub: str = Depends(get_user_sub),
-    authorization: str | None = Header(default=None, alias="Authorization"),
 ) -> StreamingResponse:
     """Stream synthesized audio chunks for ``req.text``.
 
-    Auth: requires a valid Cognito JWT (matches /v1/chats/* pattern).
-    Cost guard: Polly is char-priced, so each synth bills the profit-guard
-    via report_audio_usage (Java's recordAudioSpend → daily/monthly $
-    ceilings). Per-call chars are bounded by MAX_INPUT_CHARS; this closes
-    the frequency gap so voice-heavy use can't escape the budget.
+    Auth: requires a valid JWT (matches the /v1/chats/* pattern).
+    Per-call size is bounded by MAX_INPUT_CHARS.
     """
     voice = voice_for_locale(req.locale, req.voice)
     log.info(
@@ -88,11 +83,6 @@ async def synthesize(
         chars=len(req.text),
         ssml=req.ssml,
     )
-    # Bill the char spend up front (Polly charges on submitted text). Done
-    # before streaming so it can't be skipped by a client disconnect mid-audio;
-    # best-effort + a single ~Java round-trip, negligible vs synthesis latency.
-    await report_audio_usage(authorization, len(req.text))
-
     async def stream():
         try:
             async for chunk in synthesize_speech_stream(req.text, voice, ssml=req.ssml):

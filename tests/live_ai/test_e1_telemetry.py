@@ -108,8 +108,6 @@ def test_happy_path_emits_canonical_telemetry(
     assert payload["latency_ms"] >= 0
     # output_text_chars populates in custom.
     assert payload["custom"]["output_text_chars"] == len("Hello world")
-    # Precheck was skipped (no X-Session-ID header in the test).
-    assert payload["custom"]["precheck_outcome"] == "skipped"
 
 
 def test_correlation_id_pinned_from_request_header(

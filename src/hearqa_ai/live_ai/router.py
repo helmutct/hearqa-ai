@@ -72,11 +72,6 @@ from hearqa_ai.shared.circuit_breaker import (
 from hearqa_ai.shared.correlation import get_correlation_id
 from hearqa_ai.shared.errors import HearqaAiError, UpstreamUnavailable
 from hearqa_ai.shared.pii_scrubber import scrub as scrub_pii
-from hearqa_ai.shared.precheck import (
-    PrecheckDenied,
-    PrecheckUpstreamError,
-    cached_ai_precheck,
-)
 from hearqa_ai.shared.quality_events import FailureType, emit_failure
 from hearqa_ai.shared.telemetry import AICallTelemetry
 
@@ -1164,80 +1159,6 @@ async def live_ai_stream(
     telemetry.custom["question_chars"] = len(req.question or "")
     telemetry.custom["rag_doc_count"] = len(req.rag_doc_ids or [])
 
-    # AI budget pre-check — authoritative go/no-go from hearqa-api. Burned
-    # BEFORE we open the Bedrock stream so an over-quota user never costs
-    # us a Bedrock call. ~30 ms p99 overhead on the happy path.
-    if x_session_id and authorization:
-        _t_precheck_start = time.monotonic()
-        try:
-            precheck = await cached_ai_precheck(x_session_id, authorization)
-            telemetry.custom["t_precheck_ms"] = int(
-                (time.monotonic() - _t_precheck_start) * 1000
-            )
-            log.debug(
-                "precheck_passed",
-                session_id=x_session_id,
-                remaining_ai_calls_today=precheck.remaining_ai_calls_today,
-                session_status=precheck.session_status,
-            )
-        except PrecheckDenied as denied_exc:
-            # Surface the denial as an SSE error envelope so the frontend's
-            # streaming consumer handles it through one code path. Status
-            # code stays 200 — the body explains the denial.
-            denied_code = denied_exc.error_code
-            denied_msg = str(denied_exc)
-            telemetry.error_code = denied_code
-
-            async def _denied_stream() -> AsyncIterator[bytes]:
-                async with telemetry as t:
-                    t.custom["precheck_outcome"] = "denied"
-                    yield _sse_line(
-                        SseError(error_code=denied_code, message=denied_msg)
-                    )
-
-            return StreamingResponse(
-                _denied_stream(),
-                media_type="text/event-stream",
-                headers={
-                    "Cache-Control": "no-cache, no-transform",
-                    "X-Accel-Buffering": "no",
-                    "Connection": "keep-alive",
-                },
-            )
-        except PrecheckUpstreamError as upstream_exc:
-            log.warning("precheck_upstream_failed", reason=str(upstream_exc))
-
-            # Fail-closed: if we can't verify quota, refuse rather than fire-
-            # and-pay. Defense over availability — matches the user's stated
-            # "quality, not easy" preference.
-            upstream_code = upstream_exc.error_code
-            upstream_msg = upstream_exc.user_message
-            telemetry.error_code = upstream_code
-
-            async def _upstream_stream() -> AsyncIterator[bytes]:
-                async with telemetry as t:
-                    t.custom["precheck_outcome"] = "upstream_failed"
-                    yield _sse_line(
-                        SseError(error_code=upstream_code, message=upstream_msg)
-                    )
-
-            return StreamingResponse(
-                _upstream_stream(),
-                media_type="text/event-stream",
-                headers={
-                    "Cache-Control": "no-cache, no-transform",
-                    "X-Accel-Buffering": "no",
-                    "Connection": "keep-alive",
-                },
-            )
-    else:
-        log.warning(
-            "precheck_skipped",
-            reason="missing X-Session-ID or Authorization header",
-            session_id=x_session_id,
-            has_authorization=bool(authorization),
-        )
-        telemetry.custom["precheck_outcome"] = "skipped"
 
     # Extract user_id from the JWT once and reuse for both:
     #   - B6/D4 RAG scoping (PK-scoped DDB query against CHUNK# rows)

@@ -8,28 +8,27 @@ Bedrock endpoints — those have no per-user budget behind them, this does.
 COST: one Gemini call per captured utterance. At ~32 audio tokens/second a
 3-second command is well under $0.001 all-in.
 
-THE CLIENT'S BUDGET GUARD IS NOT A CEILING. `ambientBudget.ts` refuses past 60
-requests/hour, and this file used to claim that settled the matter because it
-"is already enforced before a request is ever made". That is only true of our
-own client: the limit lives in JavaScript we hand to the caller, its state is
-in-memory, and toggling voice off and on resets it. Anything holding a valid
-token can simply keep asking.
+THERE IS NO SERVER-SIDE SPEND CEILING, and that is deliberate. The quota
+guard this route used to call lived in the Java backend, which was a billing
+control for a product that no longer exists; it was removed in 2026-12 along
+with the rest of the commerce code.
 
-So the real ceiling is `cached_budget_precheck` below — the same guard
-`live_ai`, `chats` and `practice` already use. The client guard stays, because
-it saves a round trip and gives instant feedback; it is a courtesy, not a
-control.
+`ambientBudget.ts` still refuses past 60 requests/hour, but understand what it
+is: the limit lives in JavaScript handed to the caller, its state is in-memory,
+and toggling voice off and on resets it. Anything holding a valid token can
+keep asking. It saves a round trip and gives instant feedback — a courtesy,
+not a control. If a real ceiling is ever needed, it belongs here, server-side,
+counted against something durable.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 
 from hearqa_ai.chats.router import get_user_sub_or_anon
 from hearqa_ai.config import get_settings
 from hearqa_ai.logging_config import get_logger
 from hearqa_ai.shared.correlation import get_correlation_id
-from hearqa_ai.shared.precheck import cached_budget_precheck
 from hearqa_ai.shared.telemetry import AICallTelemetry
 from hearqa_ai.voice.agent import understand_voice
 from hearqa_ai.voice.ask import answer_spoken_ask
@@ -47,10 +46,8 @@ from hearqa_ai.voice.schemas import (
 # `POST /v1/voice/understand` devolvia **401**, então a palavra "Adi" não
 # funcionaria nem dentro do APK.
 #
-# `get_user_sub_or_anon` nunca levanta: assinado devolve o sub do Cognito,
-# anônimo devolve `anon:<uuid>`. O TETO DE GASTO CONTINUA — o
-# `cached_budget_precheck` abaixo roda sempre que houver `Authorization`, que é
-# exatamente quando há uma conta a quem cobrar.
+# `get_user_sub_or_anon` nunca levanta: assinado devolve o sub do token,
+# anônimo devolve `anon:<uuid>`.
 router = APIRouter(prefix="/v1/voice", tags=["voice"])
 log = get_logger(__name__)
 
@@ -64,24 +61,8 @@ async def understand(
     req: VoiceUnderstandRequest,
     request: Request,
     user_sub: str = Depends(get_user_sub_or_anon),
-    authorization: str | None = Header(default=None, alias="Authorization"),
 ) -> VoiceUnderstandResponse:
     """Turn one captured utterance into a structured music command."""
-    # THE ACTUAL SPEND CEILING — see the module docstring for why the client's
-    # own guard is not one. Checked BEFORE the Gemini call, never after.
-    #
-    # 429 rather than 403: this is a temporary "you have had a lot today",
-    # not a permanent "your plan excludes this", and the client renders
-    # different copy for each. A 403 here would tell a paying user to upgrade
-    # for something they already have.
-    if authorization:
-        budget = await cached_budget_precheck(user_sub, authorization)
-        if not budget.allowed:
-            log.info("voice_budget_denied", user_id=user_sub)
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="ai_daily_limit",
-            )
     async with AICallTelemetry(
         endpoint="/v1/voice/understand",
         correlation_id=get_correlation_id(request),
@@ -107,7 +88,6 @@ async def ask(
     req: VoiceAskRequest,
     request: Request,
     user_sub: str = Depends(get_user_sub_or_anon),
-    authorization: str | None = Header(default=None, alias="Authorization"),
 ) -> VoiceAskResponse:
     """Answer a spoken ask the six transport verbs cannot express.
 
@@ -115,19 +95,9 @@ async def ask(
     path — "next", "pause", "play X" — never touches a tool loop and keeps its
     measured latency and cost. This is the escalation, not the default.
 
-    Same auth and the same real spend ceiling as `/understand`: this runs a tool
-    loop, so it costs strictly more than the classify-only call, and the client's
-    own budget guard is a courtesy rather than a control.
+    Same auth as `/understand`: this runs a tool loop, so it costs strictly
+    more than the classify-only call.
     """
-    if authorization:
-        budget = await cached_budget_precheck(user_sub, authorization)
-        if not budget.allowed:
-            log.info("voice_ask_budget_denied", user_id=user_sub)
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="ai_daily_limit",
-            )
-
     async with AICallTelemetry(
         endpoint="/v1/voice/ask",
         correlation_id=get_correlation_id(request),

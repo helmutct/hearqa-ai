@@ -32,7 +32,6 @@ from hearqa_ai.memory.user_memory import (
 from hearqa_ai.memory.user_memory import (
     get_store as get_memory_store,
 )
-from hearqa_ai.shared.usage import report_ai_usage
 
 log = get_logger(__name__)
 
@@ -60,14 +59,9 @@ Conversation (user's own messages only):
 async def extract_facts_from_chat(
     user_sub: str,
     chat_id: str,
-    authorization: str | None = None,
 ) -> list[PendingFact]:
     """Run the Haiku extractor + stash anything new into the user's
     pending list. Returns the newly-pending facts.
-
-    ``authorization`` (the caller's bearer token) lets us bill the
-    extraction's Haiku cost to the profit-guard — it's an automatic,
-    per-chat-end Claude call that would otherwise escape accounting.
     """
     chat_store = get_chat_store()
     chat = await chat_store.get(user_sub, chat_id)
@@ -84,10 +78,7 @@ async def extract_facts_from_chat(
         return []
 
     conversation_block = _format_user_messages(user_messages)
-    raw, usage_in, usage_out = await _call_haiku(conversation_block)
-    # Bill the extraction (Haiku; model_id=None → Java classifies as Haiku
-    # premium). Best-effort, never blocks the result.
-    await report_ai_usage(authorization, usage_in, usage_out, None)
+    raw = await _call_haiku(conversation_block)
     parsed = _parse_facts(raw)
     if not parsed:
         return []
@@ -139,11 +130,9 @@ def _format_user_messages(messages: list[ChatMessage]) -> str:
     return "\n\n".join(parts)
 
 
-async def _call_haiku(conversation_block: str) -> tuple[str, int | None, int | None]:
-    """Single-shot Haiku call. Returns (raw output, input_tokens, output_tokens)."""
+async def _call_haiku(conversation_block: str) -> str:
+    """Single-shot Haiku call. Returns the raw output."""
     accumulated = ""
-    usage_in: int | None = None
-    usage_out: int | None = None
     messages: list[ClaudeMessage] = [
         {"role": "user", "content": _EXTRACTION_PROMPT + conversation_block},
     ]
@@ -156,10 +145,8 @@ async def _call_haiku(conversation_block: str) -> tuple[str, int | None, int | N
         if evt.get("kind") == "text":
             accumulated += str(evt.get("text", ""))
         elif evt.get("kind") == "stop":
-            usage_in = evt.get("input_tokens")
-            usage_out = evt.get("output_tokens")
             break
-    return accumulated, usage_in, usage_out
+    return accumulated
 
 
 def _parse_facts(raw: str) -> list[dict[str, str]]:

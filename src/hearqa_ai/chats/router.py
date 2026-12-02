@@ -50,8 +50,6 @@ from hearqa_ai.live_ai.schemas import GateAction, GateDecision
 from hearqa_ai.logging_config import get_logger
 from hearqa_ai.shared.answer_engine import stream_answer
 from hearqa_ai.shared.auth import AuthError, Permission, has_permission, validate_jwt
-from hearqa_ai.shared.precheck import cached_budget_precheck
-from hearqa_ai.shared.usage import report_ai_usage
 from hearqa_ai.shared.open_app import OPEN_APP_TOOL, execute_open_app
 from hearqa_ai.shared.web_search import WEB_SEARCH_TOOL, execute_web_search
 from hearqa_ai.tier2.prompts import ADI_GENERAL_PROMPT, build_shared_tail
@@ -481,49 +479,6 @@ async def post_message(
     chat = await store.get(user_sub, chat_id)
     if chat is None:
         raise HTTPException(status_code=404, detail="chat not found")
-
-    # Daily HARD AI budget backstop. Java owns the per-tier daily call/$ cap
-    # (AiBudgetGuard.budgetState); this session-less path checks it (cached,
-    # fail-open) BEFORE any Bedrock spend so a scripted caller can't bypass it.
-    # Over-cap → one friendly SSE error (no raw code), not a dead failure.
-    if authorization:
-        budget = await cached_budget_precheck(user_sub, authorization)
-        if not budget.allowed:
-            # Emit a STABLE CODE (not prose) — the frontend renders the
-            # localized copy from its 8-locale catalog. The app is
-            # international; never ship an English string here.
-            async def _blocked() -> AsyncIterator[bytes]:
-                yield _sse("error", "ai_daily_limit")
-                yield _sse("done", "")
-
-            return StreamingResponse(_blocked(), media_type="text/event-stream")
-
-        # Backend entitlement gate for the real-time Live copilot. The chat
-        # path is session-less, so this is the ONLY server-side check that the
-        # user is allowed Live — the frontend `canUseCopilot` gate hides the
-        # entry, but a scripted caller could POST a live_audio/live_visual chat
-        # directly. Deny ONLY on an explicit False (fail open when the field is
-        # absent — old Java / the precheck's fail-open path — consistent with
-        # the budget posture; the maintenance gate bounds pre-launch exposure).
-        if (
-            chat.chatType in ("live_audio", "live_visual")
-            and budget.can_use_copilot is False
-        ):
-            log.info(
-                "live_copilot_denied", chat_id=chat_id, chat_type=chat.chatType,
-                user_sub=user_sub,
-            )
-
-            # Stable CODE → frontend localizes (international app, no English
-            # prose on the wire). FE also gates Live before send, so a normal
-            # user never reaches this; it's the API-bypass backstop.
-            async def _not_entitled() -> AsyncIterator[bytes]:
-                yield _sse("error", "live_not_entitled")
-                yield _sse("done", "")
-
-            return StreamingResponse(
-                _not_entitled(), media_type="text/event-stream"
-            )
 
     # The Music page is an EPHEMERAL CONTROL surface, not a durable conversation:
     # "play X" / "skip" are control commands, not chat. So music turns are
@@ -964,13 +919,6 @@ async def post_message(
 
     async def _gen() -> AsyncIterator[bytes]:
         accumulated = ""
-        # Profit-guard accounting: the real Bedrock token counts for this turn,
-        # captured at the stop event and reported to Java after the stream so
-        # AiBudgetGuard sees the dominant everyday cost (this chat path has no
-        # session → it can't use /record-ai). Without it shouldDowngrade never
-        # flips and the elastic fair-use ceiling never engages here.
-        usage_in: int | None = None
-        usage_out: int | None = None
         try:
             async for evt in stream_answer(
                 system_prompt=system_prompt,
@@ -1042,8 +990,6 @@ async def post_message(
                         # envelope, so it persists the like with the track it has.
                         yield b"event: favorite\ndata: {}\n\n"
                 elif kind == "stop":
-                    usage_in = evt.get("input_tokens")
-                    usage_out = evt.get("output_tokens")
                     log.info(
                         "chat_answer_complete",
                         chat_id=chat_id,
@@ -1095,9 +1041,6 @@ async def post_message(
             # as chat (keeps play-commands out of the conversation + DB).
             if accumulated and not music_surface:
                 await store.append_message(user_sub, chat_id, role="assistant", content=accumulated)
-            # Report this turn's spend to the profit-guard. Best-effort: a
-            # failed/slow accounting call must never delay or break the turn.
-            await report_ai_usage(authorization, usage_in, usage_out, chat_model_id)
             yield _sse("done", "")
 
     return StreamingResponse(_gen(), media_type="text/event-stream")
@@ -1125,7 +1068,7 @@ async def end_chat(
     from hearqa_ai.memory.extractor import extract_facts_from_chat
 
     try:
-        new_pending = await extract_facts_from_chat(user_sub, chat_id, authorization)
+        new_pending = await extract_facts_from_chat(user_sub, chat_id)
     except Exception:
         log.exception("memory_extraction_failed", chat_id=chat_id, user_sub=user_sub)
         new_pending = []

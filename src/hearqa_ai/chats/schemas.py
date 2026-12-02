@@ -119,7 +119,7 @@ class CreateMessageRequest(BaseModel):
     # Capped so a runaway client can't post an unbounded payload.
     inlineImages: list[InlineImage] = Field(default_factory=list, max_length=8)
     # Elastic fair-use: when the user is past their tier's soft-downgrade
-    # threshold (decided upstream by Java's AiBudgetGuard.shouldDowngrade —
+    # threshold (decided upstream by the client —
     # Java owns quota + usage), the frontend sets this so the chat is served by
     # the cheaper "economy" model (Nova Lite) instead of Haiku. Graceful
     # degradation, never a hard wall. Defaults false (premium model).

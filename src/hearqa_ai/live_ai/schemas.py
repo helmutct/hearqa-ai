@@ -213,7 +213,7 @@ class LiveAiRequest(BaseModel):
     accessibility_mode: bool = False
 
     # Elastic fair-use: when the user is past their tier's soft threshold
-    # (Java's AiBudgetGuard.shouldDowngrade, relayed by the frontend), the
+    # (decided by the client, relayed as this flag), the
     # router serves this call with the cheaper economy model instead of
     # Haiku/Sonnet — graceful degradation, no hard wall.
     downgrade: bool = False

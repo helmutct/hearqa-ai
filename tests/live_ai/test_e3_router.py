@@ -57,17 +57,6 @@ def _ai_call_complete_payload(mock_log: Any) -> dict[str, Any]:
     return dict(calls[0].kwargs)
 
 
-def _bypass_precheck_and_auth(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _FakePrecheck:
-        remaining_ai_calls_today = 100
-        session_status = "ACTIVE"
-
-    async def _ok_precheck(*_a: Any, **_kw: Any) -> Any:
-        return _FakePrecheck()
-
-    monkeypatch.setattr(router_module, "cached_ai_precheck", _ok_precheck)
-
-
 def _stub_bedrock_stream(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Stub stream_claude_response. Captures the system_prompt the
     router sends to Bedrock so tests can assert variant
@@ -99,7 +88,6 @@ def test_variant_lands_on_e1_prompt_variant_id(
     """Register an experiment that always fires; assert the variant
     modifier ran AND the variant_id appears on the canonical
     ai_call_complete event."""
-    _bypass_precheck_and_auth(monkeypatch)
     captured_prompts = _stub_bedrock_stream(monkeypatch)
 
     register_experiment(
@@ -155,7 +143,6 @@ def test_no_matching_variant_leaves_prompt_untouched(
     """Registered experiment's condition filters out CONVERSATION
     template; a CONVERSATION request should route to control with
     no variant stamp."""
-    _bypass_precheck_and_auth(monkeypatch)
     captured_prompts = _stub_bedrock_stream(monkeypatch)
 
     register_experiment(
@@ -209,7 +196,6 @@ def test_no_session_id_routes_to_control(
 ) -> None:
     """Without X-Session-ID we have no sticky anchor; control is the
     safe default."""
-    _bypass_precheck_and_auth(monkeypatch)
     captured_prompts = _stub_bedrock_stream(monkeypatch)
 
     register_experiment(
@@ -257,7 +243,6 @@ def test_same_session_id_lands_on_same_variant_across_requests(
     variant assignment. This is the load-bearing UX guarantee for
     A/B comparisons — a user can't see Variant-A on one question
     and Variant-B on the next within the same session."""
-    _bypass_precheck_and_auth(monkeypatch)
     captured_prompts = _stub_bedrock_stream(monkeypatch)
 
     register_experiment(

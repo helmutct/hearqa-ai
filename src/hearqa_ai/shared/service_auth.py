@@ -21,7 +21,7 @@ Lambda, and was never designed to.
 
 The practical consequence: anyone could POST to `/v1/extract-text` or
 `/v1/multi-image/analyze` and spend Bedrock vision inference, with no account,
-no per-user budget (`cached_budget_precheck` is per-user and needs auth, so it
+no per-user budget (such a check would need auth, so it
 cannot apply), and nothing between them and the model but a WAF rule at 100
 requests / 5 min / IP.
 

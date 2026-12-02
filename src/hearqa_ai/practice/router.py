@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends
 
 from hearqa_ai.chats.router import get_user_sub
 from hearqa_ai.chats.service import get_store as get_chat_store
@@ -24,8 +24,6 @@ from hearqa_ai.projects.service import get_store as get_project_store
 from hearqa_ai.rag.repository import user_has_chunks
 from hearqa_ai.rag.service import RAG_MIN_SCORE, search_chunks
 from hearqa_ai.shared.errors import UpstreamUnavailable
-from hearqa_ai.shared.precheck import cached_budget_precheck
-from hearqa_ai.shared.usage import report_ai_usage
 from hearqa_ai.tier2.prompts import (
     PRACTICE_PERSONA_PROMPT,
     build_shared_tail,
@@ -105,21 +103,9 @@ def _persona_with_tail() -> str:
 async def generate_challenge(
     req: ChallengeRequest,
     user_sub: str = Depends(get_user_sub),
-    authorization: str | None = Header(default=None, alias="Authorization"),
 ) -> ChallengeResponse:
     """Generate one challenge question. Adi renders it as an assistant
     message + waits for the user's answer."""
-    # Daily-budget backstop. Practice is a Claude surface with no session, so
-    # without this it had NO pre-stream cost gate (unlike the chat path) — a
-    # runaway client could fire it unbounded. Cached per user, fails open.
-    if authorization:
-        budget = await cached_budget_precheck(user_sub, authorization)
-        if not budget.allowed:
-            raise HTTPException(
-                status_code=402,
-                detail="You've reached today's AI usage limit. It resets at midnight UTC.",
-            )
-
     directive = practice_challenge_directive(
         req.subFlavor,
         question_number=req.questionNumber,
@@ -161,8 +147,6 @@ async def generate_challenge(
         mode=PracticeMode.GENERATE_CHALLENGE,
     )
     accumulated = ""
-    usage_in: int | None = None
-    usage_out: int | None = None
     async for evt in stream_claude_response(
         system_prompt=_persona_with_tail(),
         messages=messages,
@@ -173,13 +157,8 @@ async def generate_challenge(
         if evt.get("kind") == "text":
             accumulated += str(evt.get("text", ""))
         elif evt.get("kind") == "stop":
-            usage_in = evt.get("input_tokens")
-            usage_out = evt.get("output_tokens")
             break
 
-    # Bill the profit-guard — practice is a Claude surface (Sonnet for coding)
-    # with no session, so it must report here or its spend escapes the ceiling.
-    await report_ai_usage(authorization, usage_in, usage_out, selection.model_id)
     return ChallengeResponse(challenge=accumulated.strip())
 
 
@@ -187,7 +166,6 @@ async def generate_challenge(
 async def evaluate_answer(
     req: EvaluationRequest,
     _user_sub: str = Depends(get_user_sub),
-    authorization: str | None = Header(default=None, alias="Authorization"),
 ) -> EvaluationResponse:
     """Score the user's answer against the rubric for sub-flavor + the
     challenge text. Returns the parsed JSON evaluation."""
@@ -208,8 +186,6 @@ async def evaluate_answer(
         mode=PracticeMode.EVALUATE_RESPONSE,
     )
     accumulated = ""
-    usage_in: int | None = None
-    usage_out: int | None = None
     async for evt in stream_claude_response(
         system_prompt=_persona_with_tail(),
         messages=messages,
@@ -220,11 +196,8 @@ async def evaluate_answer(
         if evt.get("kind") == "text":
             accumulated += str(evt.get("text", ""))
         elif evt.get("kind") == "stop":
-            usage_in = evt.get("input_tokens")
-            usage_out = evt.get("output_tokens")
             break
 
-    await report_ai_usage(authorization, usage_in, usage_out, selection.model_id)
     parsed = _parse_evaluation(accumulated)
     return EvaluationResponse(raw=accumulated, **parsed)
 

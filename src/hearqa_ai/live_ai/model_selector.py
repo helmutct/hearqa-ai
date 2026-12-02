@@ -162,7 +162,7 @@ def select_model_for(
     # Rule 0 — Elastic fair-use. A downgraded (heavy) user is served by the
     # economy model regardless of complexity: the per-tier cost ceiling wins
     # over the quality lift. Graceful degradation, never a hard wall. Decided
-    # upstream by Java's AiBudgetGuard.shouldDowngrade and relayed via req.downgrade.
+    # upstream by the client and relayed via req.downgrade.
     if downgrade:
         return ModelSelection(
             model_id=settings.bedrock_fallback_model_id,
