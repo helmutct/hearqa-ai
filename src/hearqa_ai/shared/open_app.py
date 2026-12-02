@@ -30,16 +30,13 @@ OPEN_APP_TOOL_NAME = "open_app"
 #: the model reads to decide, so it is written as capability boundaries rather
 #: than as a list of URLs.
 APPS: dict[str, dict[str, str]] = {
-    "tv": {
-        "url": "https://tv.hearqa.com",
-        "search": "https://tv.hearqa.com/search",
-        "label": "HearQA TV",
-        # ⚠️ ISTO É PROMPT, não comentário: é o que o modelo lê para decidir o
-        # destino. Dizia "films and series from the user's own IPTV provider" —
-        # essas fontes saíram em 2026-12, e prometer um catálogo que não existe
-        # manda o usuário para uma tela vazia.
-        "for": "live TV channels, video on the big screen, and the karaoke stage",
-    },
+    # ⚠️ O alvo `tv` saiu em 2026-12 com o IPTV: `tv.hearqa.com` era o app
+    # `hearqa-tv`, apagado. Mantê-lo aqui faria a Alexa ANUNCIAR EM VOZ ALTA
+    # uma URL morta — o mesmo defeito que o `tv_remote` já causou uma vez.
+    #
+    # E o karaokê NÃO o substitui: `test_karaoke_is_NOT_a_handoff_target`
+    # registra a decisão do fundador — convidado entra por CÓDIGO dentro de
+    # uma festa, então uma porta para lá não leva a nada útil.
     "music": {
         "url": "https://music.hearqa.com",
         "search": "https://music.hearqa.com/search",
@@ -75,7 +72,7 @@ OPEN_APP_TOOL: dict[str, Any] = {
             "app": {
                 "type": "string",
                 "enum": sorted(APPS),
-                "description": "Which app can do this: tv, music, adi or karaoke.",
+                "description": "Which app can do this: music or adi.",
             },
             "reason": {
                 "type": "string",

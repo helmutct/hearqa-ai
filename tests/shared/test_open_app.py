@@ -61,7 +61,7 @@ class TestTheOfferItself:
         """`type: "open_app"` is an OFFER the client renders. Being moved
         between apps unasked is disorienting, and on a voice surface — where the
         user may not be looking — a silent jump would lose them entirely."""
-        out = await execute_open_app({"app": "tv"})
+        out = await execute_open_app({"app": "music"})
         assert out["action"]["type"] == "open_app"
         assert out["is_error"] is False
 
@@ -69,14 +69,14 @@ class TestTheOfferItself:
     async def test_a_named_title_deep_links(self) -> None:
         """Landing on a home screen means searching again by hand, which is the
         friction this exists to remove."""
-        out = await execute_open_app({"app": "tv", "query": "The Sopranos"})
-        assert out["action"]["url"] == "https://tv.hearqa.com/search?q=The%20Sopranos"
+        out = await execute_open_app({"app": "music", "query": "Chico Buarque"})
+        assert out["action"]["url"] == "https://music.hearqa.com/search?q=Chico%20Buarque"
 
     @pytest.mark.asyncio
     async def test_a_vague_ask_lands_on_the_home_screen(self) -> None:
         """"Put on a film" names nothing, so there is nothing to search for."""
-        out = await execute_open_app({"app": "tv"})
-        assert out["action"]["url"] == "https://tv.hearqa.com"
+        out = await execute_open_app({"app": "music"})
+        assert out["action"]["url"] == "https://music.hearqa.com"
 
     @pytest.mark.asyncio
     async def test_a_query_is_dropped_where_the_target_cannot_read_it(self) -> None:
@@ -110,17 +110,22 @@ class TestTheRegistryMatchesTheProduct:
     def test_o_controle_remoto_da_tv_nao_e_mais_um_destino(self) -> None:
         """⚠️ ESTE TESTE AFIRMAVA O CONTRÁRIO, e estava certo até 2026-12.
 
-        Havia dois destinos: `tv` (assistir no aparelho à frente) e
-        `tv_remote` (o telefone DIRIGINDO uma TV pareada). O segundo saiu com
-        `/portal/remote/` e o `features/tv/` do site.
+        Havia TRÊS destinos ligados à televisão: `tv_remote` (o telefone
+        dirigindo uma TV pareada), que saiu com `/portal/remote/`; e `tv`
+        (`tv.hearqa.com`, o app `hearqa-tv`), que saiu em 2026-12 com o IPTV.
 
-        Mantê-lo no registro mandaria quem perguntasse "põe X na TV" para uma
-        página que não existe, e a Alexa diria o endereço em voz alta."""
-        assert APPS["tv"]["url"].startswith("https://tv.hearqa.com")
-        assert "tv_remote" not in APPS, (
-            "o destino voltou — se o controle remoto voltou de verdade, este "
-            "teste volta a prender a URL dele; se não, é um link quebrado"
-        )
+        A lição é a mesma para os dois, e é por isso que este teste continua:
+        manter um destino no registro depois que o alvo morre manda quem
+        perguntasse "põe X na TV" para uma página que não existe — e a Alexa
+        DIZ O ENDEREÇO EM VOZ ALTA, então o defeito é audível.
+
+        O karaokê não entra no lugar: ver `test_karaoke_is_NOT_a_handoff_target`."""
+        for morto in ("tv", "tv_remote"):
+            assert morto not in APPS, (
+                f"o destino `{morto}` voltou — se o app voltou de verdade, este "
+                "teste volta a prender a URL dele; se não, é um link quebrado "
+                "que a Alexa vai anunciar"
+            )
 
 
 class TestTheAppRegistry:
@@ -133,9 +138,8 @@ class TestTheAppRegistry:
             assert len(app.get("for", "")) > 15, f"{name} needs a real purpose"
 
     def test_only_apps_that_parse_a_query_declare_a_search_url(self) -> None:
-        # Verified in their routers: hearqa-tv and hearqa-music both read
-        # `/search?q=`; the portal and karaoke do not.
-        assert APPS["tv"].get("search")
+        # Verified in its router: hearqa-music reads `/search?q=`; the portal
+        # does not. (hearqa-tv também lia, e saiu em 2026-12.)
         assert APPS["music"].get("search")
         assert not APPS["adi"].get("search")
 
@@ -156,7 +160,7 @@ class TestTheToolResultIsAFactNotAnInstruction:
 
     @pytest.mark.asyncio
     async def test_it_contains_no_imperative_to_the_model(self) -> None:
-        out = await execute_open_app({"app": "tv", "reason": "to watch the game"})
+        out = await execute_open_app({"app": "music", "reason": "to hear the album"})
         content = out["content"].lower()
         for directive in ("offer to", "you should", "tell the user", "say that"):
             assert directive not in content, f"{directive!r} will be read aloud"
@@ -164,7 +168,7 @@ class TestTheToolResultIsAFactNotAnInstruction:
     @pytest.mark.asyncio
     async def test_it_does_not_describe_the_interface(self) -> None:
         """On a voice surface the user cannot look at what you are narrating."""
-        out = await execute_open_app({"app": "tv"})
+        out = await execute_open_app({"app": "music"})
         content = out["content"].lower()
         for ui in ("button", "on screen", "tap ", "click"):
             assert ui not in content, f"{ui!r} narrates the UI instead of answering"
@@ -177,7 +181,7 @@ class TestTheToolResultIsAFactNotAnInstruction:
         have to be turned into the user's own language."""
         import json
 
-        out = await execute_open_app({"app": "tv", "query": "Dune"})
+        out = await execute_open_app({"app": "music", "query": "Raul Seixas"})
         parsed = json.loads(out["content"])
-        assert parsed["app"] == "HearQA TV"
-        assert parsed["deep_linked_to"] == "Dune"
+        assert parsed["app"] == "HearQA Music"
+        assert parsed["deep_linked_to"] == "Raul Seixas"
