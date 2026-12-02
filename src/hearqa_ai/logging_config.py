@@ -12,7 +12,6 @@ import logging
 import sys
 
 import structlog
-from aws_lambda_powertools import Logger as PowertoolsLogger
 
 from hearqa_ai.config import get_settings
 
@@ -80,9 +79,8 @@ def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     return structlog.get_logger(name)
 
 
-# Lambda Powertools logger — used by lambda-handler-decorated functions.
-# Adds AWS request ID, X-Ray trace ID, etc. automatically.
-powertools_logger = PowertoolsLogger(
-    service=get_settings().service_name,
-    level=get_settings().log_level,
-)
+# ⚠️ AQUI VIVIA UM `PowertoolsLogger`, e ele era CÓDIGO MORTO: acrescentava
+# "AWS request ID, X-Ray trace ID" a uma Lambda que não existe desde
+# 2026-11-01, e NINGUÉM o importava. O custo não era o arquivo — era a
+# dependência `aws-lambda-powertools` no `pyproject.toml`, que arrasta boto3 e
+# botocore para dentro do lock. Ver a nota lá.

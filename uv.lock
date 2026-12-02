@@ -204,19 +204,6 @@ wheels = [
 ]
 
 [[package]]
-name = "aws-lambda-powertools"
-version = "3.29.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "jmespath" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/a0/1b2f916731388692d037f961450ba8e6ec4567e4729a6b0d23a534cea9ec/aws_lambda_powertools-3.29.0.tar.gz", hash = "sha256:a81ce122356343878e095a11bd38f3e9a70f3fa0fea57b10b327d1e8dfe82b6e", size = 785177, upload-time = "2026-05-04T09:49:20.114Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/bc/0f/ba8da75a8bd0f0c180be1ebf7ff73e8c2843b77ca9cc8a7945e6c92e4e4a/aws_lambda_powertools-3.29.0-py3-none-any.whl", hash = "sha256:e9ca87b5a8a835a7f7e327d5bafa43b6e0c150c6cb8c6b42158b0814377edc7a", size = 935956, upload-time = "2026-05-04T09:49:18.079Z" },
-]
-
-[[package]]
 name = "boto3"
 version = "1.40.61"
 source = { registry = "https://pypi.org/simple" }
@@ -720,7 +707,6 @@ source = { editable = "." }
 dependencies = [
     { name = "aioboto3" },
     { name = "anthropic" },
-    { name = "aws-lambda-powertools" },
     { name = "charset-normalizer" },
     { name = "fastapi" },
     { name = "google-auth" },
@@ -753,7 +739,6 @@ dev = [
 requires-dist = [
     { name = "aioboto3", specifier = ">=15.5.0" },
     { name = "anthropic", specifier = ">=0.105.2" },
-    { name = "aws-lambda-powertools", specifier = ">=3.29.0" },
     { name = "charset-normalizer", specifier = ">=3.4.0" },
     { name = "fastapi", specifier = ">=0.136.3" },
     { name = "google-auth", specifier = ">=2.38.0" },

@@ -25,8 +25,17 @@ dependencies = [
     "pydantic-settings>=2.14.1",
     # Observability
     "structlog>=25.5.0",
-    "aws-lambda-powertools>=3.29.0",
-    # AWS clients
+    # ⚠️ A ÚLTIMA DEPENDÊNCIA DE AWS, e ela custa caro: sozinha arrasta
+    # boto3/botocore/aiohttp e companhia — medido, o lock cai de 90 para 71
+    # pacotes (−21%) no dia em que ela sair. Cada pacote a menos é uma chance a
+    # menos de um mirror offline não ter a versão travada.
+    #
+    # Ainda é importada por 9 módulos (dynamodb, rag/repository, tv/store,
+    # s3, polly, pii_scrubber, bedrock_stream, embed/agent, multi_image/agent).
+    # Os três primeiros já têm substituto pronto em `shared/local_store/`.
+    #
+    # `aws-lambda-powertools` saiu em 2026-12: era CÓDIGO MORTO, um logger que
+    # ninguém importava, acrescentando request-id de uma Lambda cancelada.
     "aioboto3>=15.5.0", # async Bedrock + S3 client
     # HTTP outbound (Java callbacks)
     "httpx>=0.28.1",
