@@ -1,0 +1,35 @@
+{
+  "_": "DERIVADO do código do motor por scripts/gera_contrato.py. Não edite à mão: o valor tem de sair do código que serve a requisição, senão a guarda vira enfeite.",
+  "mediaEnvelope": {
+    "obrigatorios": [
+      "adapter",
+      "id",
+      "kind",
+      "provider",
+      "src",
+      "title"
+    ],
+    "ondeNoMotor": "src/hearqa_ai/home/schemas.py",
+    "porQue": "Tudo que toca atravessa o fio como MediaEnvelope. Um cliente sem um destes campos quebra na reprodução, não na compilação."
+  },
+  "voz": {
+    "rotas": [
+      "/ask",
+      "/understand"
+    ],
+    "ondeNoMotor": "src/hearqa_ai/voice/router.py",
+    "schemasObrigatorios": {
+      "VoiceAskRequest": [
+        "query"
+      ],
+      "VoiceAskResponse": [],
+      "VoiceIntent": [],
+      "VoiceUnderstandRequest": [
+        "audio_base64"
+      ],
+      "VoiceUnderstandResponse": [
+        "intent"
+      ]
+    }
+  }
+}

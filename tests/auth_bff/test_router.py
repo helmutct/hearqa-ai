@@ -213,9 +213,27 @@ class TestEntrarComOGoogleEOpcional:
     ambiente, nenhuma conta em nuvem além do OAuth client. Desligado por
     padrão."""
 
-    def test_sem_credencial_as_rotas_nao_existem(self, client):
+    def test_sem_credencial_as_rotas_nao_existem(self, client, monkeypatch):
         """404, não 503: sem as variáveis o recurso não existe nesta
-        instalação. Um 503 sugeriria "volte mais tarde"."""
+        instalação. Um 503 sugeriria "volte mais tarde".
+
+        ⚠️ A AUSÊNCIA É DECLARADA, não herdada da máquina. Este teste passava
+        só porque o `.env` de quem roda não tinha as credenciais do Google —
+        no dia em que alguém as configurou (foi o que aconteceu em 2026-12, ao
+        resgatá-las do terraform antes de apagá-lo), ele ficou vermelho sem
+        que nada do produto mudasse.
+
+        É o mesmo defeito de `testes-que-so-passam-nesta-maquina`, de cabeça
+        para baixo: lá a presença de uma chave fazia o teste mentir; aqui era
+        a ausência. Um teste não pode depender do que existe no `.env` de
+        ninguém — a condição que ele afirma tem de ser montada por ele.
+        """
+        from hearqa_ai.config import get_settings
+
+        s = get_settings()
+        monkeypatch.setattr(s, "google_oauth_client_id", "", raising=False)
+        monkeypatch.setattr(s, "google_oauth_client_secret", "", raising=False)
+
         assert client.get(
             "/v1/auth/google/start", params={"redirect_uri": "https://x/cb"}
         ).status_code == 404
