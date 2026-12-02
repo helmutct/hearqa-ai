@@ -58,6 +58,23 @@ class Settings(BaseSettings):
     youtube_api_key_prod: str = ""
     omdb_api_key: str = ""
 
+    # QUEM PODE FALAR COM ESTE SERVIÇO PELO NAVEGADOR (CORS).
+    #
+    # Lista separada por vírgula. Até 2026-12 não havia CORS aqui: o
+    # CloudFront/API Gateway na frente do Lambda punha os cabeçalhos, e o
+    # serviço nunca via um preflight. Com a AWS cancelada o motor virou a
+    # origem que o browser chama direto — e sem isto o `OPTIONS` devolvia 405,
+    # o browser bloqueava, e o portal mostrava "Network error" num login que
+    # funcionava perfeitamente no curl.
+    #
+    # ⚠️ NÃO ACEITA `*`. As rotas usam cookie (`credentials: 'include'`), e a
+    # especificação proíbe curinga com credencial — o browser recusaria de
+    # qualquer forma. Origem explícita, sempre.
+    cors_allowed_origins: str = (
+        "http://localhost:3000,http://127.0.0.1:3000,"
+        "https://hearqa.com,https://tv.hearqa.com"
+    )
+
     # O BANCO LOCAL: o caminho do arquivo SQLite. Vazio = tenta o DynamoDB, que
     # não existe mais (a conta foi cancelada em 2026-11-01), então na prática
     # isto é obrigatório para o serviço funcionar.

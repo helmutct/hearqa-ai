@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from hearqa_ai.alexa.router import router as alexa_router
 from hearqa_ai.auth_bff.router import router as auth_bff_router
@@ -243,6 +244,25 @@ app.add_middleware(GzipJsonMiddleware)
 # response header all read this value, so events about one request can
 # be joined after the fact.
 install_correlation_middleware(app)
+
+# CORS — o navegador fala com este serviço DIRETO.
+#
+# Não havia nada disto até 2026-12 porque o CDN na frente do Lambda punha os
+# cabeçalhos. Sem o CDN, o preflight `OPTIONS` batia no roteador e voltava 405:
+# o login funcionava no curl e falhava no browser com "Network error".
+#
+# `allow_credentials=True` porque o refresh é um cookie httpOnly — e é também
+# por isso que a lista de origens é explícita, nunca `*`.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        o.strip() for o in get_settings().cors_allowed_origins.split(",") if o.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Session-ID", "X-Correlation-ID"],
+    expose_headers=["X-Correlation-ID"],
+)
 
 # C3 — CloudFront origin secret check. Registered BEFORE the route
 # handlers so a bypass attempt against the raw Function URL UUID is
