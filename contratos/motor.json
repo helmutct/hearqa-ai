@@ -17,6 +17,28 @@
       "/ask",
       "/understand"
     ],
+    "verbos": [
+      "favorite",
+      "next",
+      "none",
+      "pause",
+      "play",
+      "previous",
+      "search",
+      "stop"
+    ],
+    "camposDoIntent": [
+      "addressed",
+      "artist",
+      "confidence",
+      "other_request",
+      "query",
+      "spoken_language",
+      "title",
+      "verb"
+    ],
+    "maxAudioBase64": 800000,
+    "exigeConta": false,
     "ondeNoMotor": "src/hearqa_ai/voice/router.py",
     "schemasObrigatorios": {
       "VoiceAskRequest": [

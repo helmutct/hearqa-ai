@@ -98,6 +98,35 @@ def campos_obrigatorios(fonte: str, classe: str) -> list[str]:
     return sorted(set(achados))
 
 
+def verbos_do_intent(fonte: str) -> list[str]:
+    """Os verbos que `VoiceIntent.verb` pode trazer.
+
+    ⚠️ ELES VIVEM NA DESCRIÇÃO DO CAMPO, não num `Literal`. `verb` é `str` puro,
+    e isso é deliberado do lado do servidor: a descrição é o que o Gemini lê e
+    obedece. O preço é que NADA, em nenhuma das pontas, impõe o conjunto — um
+    verbo que o cliente trata e o servidor nunca emite é código morto; um que o
+    servidor emite e o cliente ignora é um comando que não faz nada, em
+    silêncio. Só comparar as duas listas revela.
+
+    Os comentários `#` dentro do `Field(` são descartados: um deles cita
+    `'favorite'` ao explicar por que a descrição é curta, e entraria como verbo.
+    """
+    corpo = _corpo_da_classe(fonte, "VoiceIntent")
+    bloco = re.search(r"verb:\s*str[\s\S]{0,900}?\n {4}\)", corpo)
+    if not bloco:
+        raise SystemExit("não achei o campo `verb` de VoiceIntent")
+    sem_comentario = "\n".join(
+        l for l in bloco.group(0).split("\n") if not l.strip().startswith("#")
+    )
+    texto = "".join(re.findall(r'"([^"]*)"', sem_comentario))
+    frase = re.search(r"transport action:\s*([a-z, ]+?)\.", texto)
+    if not frase:
+        raise SystemExit("a descrição do `verb` não enumera mais os verbos")
+    return sorted({
+        v.strip() for v in frase.group(1).replace(" or ", ", ").split(",") if v.strip()
+    })
+
+
 def monta() -> dict:
     src = RAIZ / "src" / "hearqa_ai"
     home = (src / "home" / "schemas.py").read_text()
@@ -124,6 +153,37 @@ def monta() -> dict:
             "rotas": sorted(set(re.findall(
                 r'@router\.\w+\(\s*\n?\s*"([^"]+)"', voz_router
             ))),
+            "verbos": verbos_do_intent(voz_schemas),
+            # TODOS os campos de VoiceIntent (não só os obrigatórios): o
+            # cliente lê `addressed`, `artist`, `other_request`… e um campo
+            # renomeado no servidor vira `undefined` em silêncio no cliente.
+            # É o bug que este contrato existe para pegar, e `obrigatorios`
+            # não o pega — no VoiceIntent todo campo tem default.
+            "camposDoIntent": sorted(set(re.findall(
+                r"^ {4}([a-z][a-z0-9_]*)\s*:", _corpo_da_classe(voz_schemas, "VoiceIntent"), re.M
+            ))),
+            # O teto do áudio que o servidor aceita. O cliente corta a gravação
+            # por DURAÇÃO e o servidor valida por TAMANHO EM BASE64 — duas
+            # réguas diferentes para a mesma coisa. Se o teto do cliente
+            # ultrapassar este, falham exatamente os comandos MAIS LONGOS, que
+            # são os que mais importam acertar.
+            "maxAudioBase64": int(
+                re.search(r"MAX_AUDIO_BASE64_LEN\s*=\s*([\d_]+)", voz_schemas)
+                .group(1).replace("_", "")
+            ),
+            # ⚠️ A VOZ NÃO EXIGE CONTA, e isso é propriedade de PRODUTO: com
+            # `Depends(get_user_sub)` a rota levanta 401 e a palavra "Adi" para
+            # de funcionar inclusive dentro do APK. Publicado para que o cliente
+            # possa guardar a promessa sem ler o router do irmão.
+            #
+            # Lido SEM COMENTÁRIOS: o comentário que explica o conserto CITA
+            # `Depends(get_user_sub)` ao dizer como era antes, e um teste que
+            # lesse o arquivo cru acusaria o código certo.
+            "exigeConta": bool(re.search(
+                r"Depends\(get_user_sub\s*\)",
+                "\n".join(l for l in voz_router.split("\n")
+                          if not l.strip().startswith("#")),
+            )),
             "ondeNoMotor": "src/hearqa_ai/voice/router.py",
             "schemasObrigatorios": {
                 nome: campos_obrigatorios(voz_schemas, nome)
