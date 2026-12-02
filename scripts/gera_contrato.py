@@ -147,6 +147,20 @@ def monta() -> dict:
                 "sem um destes campos quebra na reprodução, não na compilação."
             ),
         },
+        "busca": {
+            # Quantas hipóteses do reconhecedor de fala o servidor aceita. O
+            # cliente CORTA nesse número para a requisição sair honesta, em vez
+            # de contar que o servidor descarte uma cauda que não devia ter
+            # sido mandada. Se o cliente passar do teto, o excesso é jogado
+            # fora em silêncio — nenhum erro em lugar nenhum.
+            "maxAlternatives": int(
+                re.search(
+                    r"\n    alternatives: list\[str\] = Field\([^)]*max_length=(\d+)",
+                    home,
+                ).group(1)
+            ),
+            "ondeNoMotor": "src/hearqa_ai/home/schemas.py",
+        },
         "voz": {
             # O decorador quebra linha (`@router.post(\n    "/understand",`),
             # então a rota não está na mesma linha do verbo.

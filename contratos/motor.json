@@ -12,6 +12,10 @@
     "ondeNoMotor": "src/hearqa_ai/home/schemas.py",
     "porQue": "Tudo que toca atravessa o fio como MediaEnvelope. Um cliente sem um destes campos quebra na reprodução, não na compilação."
   },
+  "busca": {
+    "maxAlternatives": 5,
+    "ondeNoMotor": "src/hearqa_ai/home/schemas.py"
+  },
   "voz": {
     "rotas": [
       "/ask",
