@@ -167,7 +167,18 @@ class TestAChaveDegeneradaNaoEntraNoIndice:
             return toca
 
         faixas = [_faixa(artista, titulo)]
-        with patch.object(harvest, "performs_track", side_effect=_spy_performs), \
+        # ⚠️ A PRECONDIÇÃO QUE FALTAVA. `harvest_and_bank` começa com
+        # `if youtube_unavailable(): return 0`, então sem chave de YouTube nada
+        # abaixo roda e as duas asserções viram falsas em bloco — era por isso
+        # que estes cinco casos passavam aqui e falhavam num clone limpo (o
+        # `.env` é gitignored). O patch é em `harvest`, NÃO em `youtube`: o
+        # `from ... import is_unavailable as youtube_unavailable` liga o nome no
+        # módulo que importa. `claim_harvest` pelo mesmo motivo — hoje ela
+        # devolve True por falhar-aberta, e depender disso é a mesma fragilidade.
+        with patch.object(harvest, "youtube_unavailable", return_value=False), \
+             patch("hearqa_ai.home.discovery.song_store.claim_harvest",
+                   new=AsyncMock(return_value=True)), \
+             patch.object(harvest, "performs_track", side_effect=_spy_performs), \
              patch.object(harvest, "harvest_channel",
                           new=AsyncMock(return_value=faixas)), \
              patch.object(harvest, "priorizar_os_hits",

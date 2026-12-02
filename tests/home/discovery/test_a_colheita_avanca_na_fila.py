@@ -182,7 +182,14 @@ class TestOCanalSemUploadsNaoVoltaParaAFila:
             devolvidas.append(channel_id)
 
         try:
+            # Mesma precondição do irmão abaixo: sem este patch o teste passa
+            # por SAÍDA ANTECIPADA (sem chave de YouTube nada roda, e
+            # `got == 0` + `devolvidas == []` é exatamente o que a saída
+            # antecipada produz). MEDIDO por mutação: sem ele, remover a guarda
+            # `youtube_sem_uploads` deixava este teste VERDE.
             with patch.object(
+                harvest, "youtube_unavailable", return_value=False
+            ), patch.object(
                 harvest.song_store, "claim_harvest", new=AsyncMock(return_value=True)
             ), patch.object(
                 harvest.song_store, "release_harvest_claim", new=_devolve
@@ -209,7 +216,13 @@ class TestOCanalSemUploadsNaoVoltaParaAFila:
         async def _devolve(channel_id):
             devolvidas.append(channel_id)
 
+        # `harvest_and_bank` sai em `if youtube_unavailable()` quando não há
+        # chave de YouTube — e o `.env` que a tem é gitignored, então sem este
+        # patch o teste passa aqui e falha num clone limpo. Em `harvest`, não
+        # em `youtube`: o import liga o nome no módulo que importa.
         with patch.object(
+            harvest, "youtube_unavailable", return_value=False
+        ), patch.object(
             harvest.song_store, "claim_harvest", new=AsyncMock(return_value=True)
         ), patch.object(
             harvest.song_store, "release_harvest_claim", new=_devolve

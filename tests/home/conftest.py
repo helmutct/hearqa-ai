@@ -97,3 +97,43 @@ def _tag_judge_offline(monkeypatch):
 
     monkeypatch.setattr(tag_fits, "tag_answers", _aceita)
     monkeypatch.setattr(tag_canonical, "canonical_tag", _sem_traducao)
+
+
+@pytest.fixture(autouse=True)
+def _provedores_sem_credencial(monkeypatch) -> None:
+    """⚠️ TER A CHAVE NO `.env` É O QUE FAZIA O TESTE MENTIR.
+
+    `hearqa-ai/.env` é gitignored, então existe na máquina de quem desenvolve e
+    NÃO existe num clone. Seis testes de colheita passavam aqui e falhavam num
+    `git clone` limpo porque `harvest_and_bank` começa com
+    `if youtube_unavailable(): return 0`, e `youtube_unavailable()` é verdadeiro
+    quando `YOUTUBE_API_KEY` está vazia. Sem chave nada era escrito e o portão
+    nunca era perguntado — as asserções viravam falsas em bloco.
+
+    Nenhum teste deste diretório deve depender da PRESENÇA de uma credencial: a
+    rede está fechada por `conftest.py` da raiz, então uma chave aqui não compra
+    nada além de mudar um ramo de código. Zerando as chaves para todos, um teste
+    que dependa disso falha na máquina de quem escreveu, não só no clone — que
+    é onde o defeito fica visível a tempo.
+
+    Quem precisar do ramo "o YouTube está disponível" declara isso, como faz
+    `tests/home/test_a_chave.py` com
+    `patch.object(harvest, "youtube_unavailable", return_value=False)` — em
+    `harvest`, não em `youtube`: o `from ... import is_unavailable as
+    youtube_unavailable` liga o nome no módulo que importa.
+    """
+    # `monkeypatch.delenv` NÃO basta: `Settings.model_config` aponta para
+    # `hearqa-ai/.env` (um ARQUIVO), então a chave volta a ser lida mesmo com o
+    # ambiente limpo. Medido: zerar só o env deixava `youtube_api_key` cheia.
+    # Por isso se escreve no objeto de settings já resolvido.
+    from hearqa_ai.config import get_settings
+
+    settings = get_settings()
+    for campo in (
+        "youtube_api_key",
+        "youtube_api_key_prod",
+        "lastfm_api_key",
+        "groq_api_key",
+    ):
+        if hasattr(settings, campo):
+            monkeypatch.setattr(settings, campo, "", raising=False)
