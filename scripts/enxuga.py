@@ -178,7 +178,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="arquiva comentários e enxuga um módulo")
     ap.add_argument("modulo", help="caminho relativo a src/hearqa_ai, ex: home/fila.py")
     ap.add_argument("--check", action="store_true", help="não escreve; só relata")
-    ap.add_argument("--arquivo", default="docs/comentarios-arquivados-2026-11-21.md")
+    # Fora do repositório de propósito: é sedimento, não documentação. A pasta
+    # `docs/` da RAIZ do monorepo é gitignored (ver .gitignore).
+    ap.add_argument(
+        "--arquivo", default="../docs/comentarios-arquivados.md"
+    )
     args = ap.parse_args(argv)
 
     p = SRC / args.modulo

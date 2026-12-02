@@ -75,8 +75,7 @@ class Settings(BaseSettings):
     # InvokeModelWithResponseStream — the call must target an inference
     # profile that Bedrock routes across regions. Direct on-demand IDs
     # still work for InvokeModel (non-streaming) but the streaming variant
-    # mandates the profile. Haiku 4.5 is what `hearqa-api` already uses
-    # (`application.yml: app.ai.primary-model-id`).
+    # mandates the profile.
     bedrock_primary_model_id: str = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
     bedrock_fallback_model_id: str = "us.amazon.nova-lite-v1:0"
 
@@ -281,9 +280,6 @@ class Settings(BaseSettings):
     # re-calibration; do not assume 0.12 transfers.
     topic_classify_threshold: float = 0.12
 
-    # hearqa-api base URL — used for callbacks (e.g., session-quota charge after
-    # a successful stream). Lambda sets this to the API Gateway production URL.
-    hearqa_api_base_url: str = "http://localhost:9100"
 
     # Phase 3 of audio pipeline migration: smart-turn-v3 + WeSpeaker ONNX
     # models moved out of this Lambda. The hearqa-asr Lambda owns them

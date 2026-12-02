@@ -4,7 +4,7 @@ HearQA uses a single-table DynamoDB design — every row carries
 ``PK`` (partition key, e.g. ``USER#<userId>``) and ``SK`` (sort key,
 prefixed with the entity type: ``MSG#<sessionId>#<timestamp>#<tie>``,
 ``SUMMARY#<sessionId>``, ``VIDEO_JOB#<jobId>``, etc.). Java
-``hearqa-api`` owns most writes via Spring Data Enhanced Client; this
+O backend Java (apagado em 2026-12) era quem escrevia a maior parte; este
 module gives the Python service a thin async wrapper for the read
 paths + the narrow partial-write paths the AI migrations need.
 

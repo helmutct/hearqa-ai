@@ -17,10 +17,9 @@ Auth / quota
 Same posture as ``/v1/extract-text``: trusted server-to-server from
 the Python AI Lambda inside the CloudFront WAF. The CloudFront
 ``X-Origin-Verify`` shared secret (C3) is the perimeter check; the
-caller (the website's user portal) carries a session JWT for
-hearqa-api's per-user quota deduction post-success — but the AI
-call itself doesn't gate on JWT. Plan-mandated: Python owns the
-model call; Java owns the quota.
+caller (the website's user portal) carries a session JWT, but the AI call
+itself doesn't gate on it. A dedução de cota por usuário que vinha depois era
+do backend Java, apagado em 2026-12 junto com a cobrança.
 """
 
 from __future__ import annotations

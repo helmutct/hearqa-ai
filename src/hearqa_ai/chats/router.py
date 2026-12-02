@@ -1510,51 +1510,20 @@ def _system_prompt_for(
 async def _resolve_cited_documents(
     authorization: str | None, doc_ids: set[str]
 ) -> list[dict[str, str]]:
-    """Map cited ``doc_ids`` → display names via Java's library list so the
-    chat can render source chips under the answer (P1 trust/traceability).
+    """Os nomes dos documentos citados numa resposta, para os chips de origem
+    sob ela (rastreabilidade).
 
-    Best-effort: returns ``[]`` on any failure (missing auth, Java error,
-    malformed body). Trust chips are additive — they must never break or
-    delay the turn. Only called when at least one doc was actually cited,
-    so the extra Java round-trip never fires on a doc-less turn."""
-    if not doc_ids or not authorization:
-        return []
+    DEVOLVE SEMPRE VAZIO desde 2026-12. Os nomes vinham da lista da biblioteca
+    do backend Java, que foi apagado; a biblioteca local ainda não existe (ver
+    `library/router.py`, que responde 501). Já era best-effort — devolvia `[]`
+    em qualquer falha, porque um chip é aditivo e nunca deve atrasar ou quebrar
+    o turno —, então o efeito é a resposta não mostrar mais de qual documento
+    ela veio. O RAG em si continua respondendo.
 
-    import httpx
-
-    from hearqa_ai.config import get_settings
-
-    base = get_settings().hearqa_api_base_url.rstrip("/")
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(
-                f"{base}/api/library/files",
-                headers={"Authorization": authorization},
-            )
-    except Exception:
-        log.warning("cited_docs_resolve_failed", exc_info=True)
-        return []
-
-    if resp.status_code >= 400:
-        return []
-    try:
-        raw = resp.json() if resp.text else []
-    except Exception:
-        return []
-
-    documents = raw if isinstance(raw, list) else raw.get("documents", [])
-    name_by_id: dict[str, str] = {}
-    for d in documents:
-        if not isinstance(d, dict):
-            continue
-        did = d.get("docId")
-        if isinstance(did, str):
-            name_by_id[did] = d.get("displayName") or d.get("fileName") or "Document"
-
-    return [
-        {"docId": did, "name": name_by_id.get(did, "Document")}
-        for did in sorted(doc_ids)
-    ]
+    A assinatura fica: quando a biblioteca voltar, é só preencher aqui, e quem
+    chama não muda.
+    """
+    return []
 
 
 def _sse(event: str, data: str) -> bytes:

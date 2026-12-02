@@ -100,17 +100,6 @@ def _assert_required_env_vars(settings) -> None:
             missing.append("LIBRARY_BUCKET")
     if is_api and not settings.bedrock_primary_model_id:
         missing.append("BEDROCK_PRIMARY_MODEL_ID")
-    # Defaults to ``http://localhost:9100`` so a missing env var would
-    # pass a truthy check. Also reject the explicit localhost default
-    # in prod — that's the silent-fail path that breaks diarisation
-    # voice-profile reads + write-backs.
-    if (
-        not settings.hearqa_api_base_url
-        or "localhost" in settings.hearqa_api_base_url
-        or "127.0.0.1" in settings.hearqa_api_base_url
-    ):
-        missing.append("HEARQA_API_BASE_URL")
-
     # Soft-required: log a warning rather than hard-fail when these are
     # missing. Older terraform configs may not set them; the service
     # still mostly works.

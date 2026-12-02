@@ -9,10 +9,11 @@ side. The Java service still owns:
 This endpoint owns only the AI call. Java calls it via
 HearqaAiClient.
 
-Auth posture: same as the other admin-flow Python endpoints. The
-CloudFront X-Origin-Verify shared secret (C3) is the perimeter
-check; the call originates from inside the hearqa-api Lambda which
-has already validated the admin's Cognito JWT.
+Auth: o segredo compartilhado `X-Origin-Verify` é o perímetro, e a chamada é
+de serviço para serviço (`require_service_token`), não do browser. Era
+originada de dentro do backend Java, que validava o token do operador antes;
+o Java saiu em 2026-12 e esta rota ficou sem chamador — ver
+`docs/TODO-depois-do-java.md` (fora do repositório).
 """
 
 from __future__ import annotations

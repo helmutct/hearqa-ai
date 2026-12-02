@@ -1,7 +1,9 @@
 """Common error types + FastAPI exception handlers.
 
-Mirrors the structured-error envelope used by hearqa-api so the frontend's
-`ApiError` parser keeps working across both services.
+O envelope de erro estruturado que o `ApiError` do site espera: `errorCode`,
+`message`, `correlationId` e `retryable`. O formato nasceu no backend Java
+(apagado em 2026-12) e ficou porque o cliente o lê — ver
+`hearqa-website/src/lib/api/client.ts`.
 """
 
 from __future__ import annotations
@@ -20,8 +22,7 @@ log = get_logger(__name__)
 class HearqaAiError(Exception):
     """Base class for service errors that map to a structured JSON response.
 
-    The error_code mirrors hearqa-api's ErrorCode taxonomy so the frontend's
-    interceptor doesn't need a separate branch per service.
+    O `error_code` segue a taxonomia que o interceptador do site já conhece.
     """
 
     error_code: str = "INT_001"
