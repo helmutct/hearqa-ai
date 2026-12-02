@@ -334,11 +334,10 @@ async def stream_proxy(request: Request) -> Response:
     # (manifest, fully read) or relay the body as a StreamingResponse.
     # Connect budget stays tight (7s, below hls.js's manifest timeout); the read
     # budget is longer so a large segment/file has time to flow.
-    # Direct-first, with a residential-egress retry only if the panel ORIGIN
-    # edge-blocks our datacenter IP (Cloudflare-shielded panels reject the
-    # /live/ redirect hop). The redirect lands on an open CDN, so the heavy
-    # segment bytes that follow are fetched DIRECT (a CDN never trips the block),
-    # keeping residential bandwidth to the tiny redirect/manifest hop only.
+    # Busca direta. Se a ORIGEM do painel bloqueia o IP deste servidor
+    # (painel atrás de Cloudflare recusa o salto de redirect /live/), a fonte
+    # é classificada como `client` e passa a ser buscada pelo aparelho do
+    # próprio usuário — ver `iptv/egress.py`.
     try:
         upstream, client = await egress.open_stream(
             target, headers=fwd, follow_redirects=True,
@@ -347,7 +346,6 @@ async def stream_proxy(request: Request) -> Response:
             # provider's connection SLOT — sooner, so a stalled relay doesn't linger and cause
             # a false "max connections reached" on the user's next tune on a 1-connection line.
             timeout=httpx.Timeout(7.0, read=18.0),
-            country=(settings.iptv_egress_default_cc or None),
         )
     except Exception as exc:
         log.warning("stream_proxy_upstream_failed", host=parts.hostname, exc_info=True)

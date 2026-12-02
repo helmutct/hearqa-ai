@@ -14,8 +14,8 @@ Design intent (anti-overfit): this is built to the *protocol* as implemented by
 maintained open clients (stalkerhek, MAG firmware behaviour), robust across
 portal builds — endpoint discovery (``portal.php`` vs ``server/load.php``),
 tolerant JSON parsing, MAG-emulation headers — NOT to any single portal. Every
-panel-origin request goes through the same residential-:mod:`egress` fallback we
-use for Xtream, so a Cloudflare/geo-shielded portal is handled the same way.
+panel-origin request passes pelo mesmo :mod:`egress` do Xtream, então um portal
+atrás de Cloudflare é classificado e roteado do mesmo jeito.
 
 Nothing here is wired into the front door yet; the registration endpoint + the
 play-time resolve are added once this is verified against a live portal.
@@ -135,9 +135,9 @@ async def _get_json(
 ) -> dict:
     """One authenticated portal GET → parsed JSON ``js`` payload envelope.
 
-    Uses the egress-fallback fetch so a Cloudflare/geo-shielded portal is reached
-    through the residential exit, exactly like Xtream. Raises StalkerError with a
-    plain-English message on any failure."""
+    Usa a busca do :mod:`egress`, igual ao Xtream: um portal atrás de
+    Cloudflare é classificado como `client` em vez de forçado. Levanta
+    StalkerError com mensagem clara em qualquer falha."""
     url = _api_url(portal, path, query)
     try:
         body = await egress.fetch_capped(

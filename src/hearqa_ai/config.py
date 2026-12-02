@@ -401,25 +401,6 @@ class Settings(BaseSettings):
     # bunny_api_key var is populated and the Pull Zone/DNS are live.
     stream_public_base_url: str = Field(default="")
 
-    # IPTV egress proxy (live-TV reliability, part 2). Many provider panels sit
-    # behind Cloudflare / geo-fences that 403 our Lambda's us-east-1 (datacenter)
-    # IP while serving the user's own residential IP fine — so the *catalog*
-    # (M3U / EPG / VOD JSON) and the stream-redirect hop, which live on the panel
-    # origin, get blocked even though the credentials are valid and the actual
-    # media (on an open CDN) streams fine. `iptv/egress.py` makes panel-origin
-    # fetches direct-first and retries through this residential/geo egress only
-    # when it detects an edge block — so open panels stay free/fast and shielded
-    # panels still work. The value is the universal proxy URL
-    # `scheme://user:pass@host:port` every residential-proxy vendor exposes; it
-    # MAY contain a `{cc}` placeholder that is substituted with the user's country
-    # code for a geo-matched exit. Empty = direct only (today's behaviour, zero
-    # cost). Carries proxy credentials → seed via Secrets Manager, not plain env.
-    iptv_egress_proxy_url: str = Field(default="")
-    # Country code used for the `{cc}` exit-selection placeholder when a request
-    # carries no per-user country hint (e.g. the stream proxy, which has no user
-    # context). Lower-case ISO-3166-1 alpha-2 (e.g. "br"). Empty → placeholder
-    # drops to "".
-    iptv_egress_default_cc: str = Field(default="")
 
     # Signing key (HS256) for HearQA-minted TV device-flow bearer tokens. A Smart
     # TV has no keyboard for the Cognito hosted-UI OAuth flow, so the user's phone

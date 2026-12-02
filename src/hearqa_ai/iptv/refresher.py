@@ -94,9 +94,9 @@ async def refresh_source(
     out of every stored URL (channel stream URLs + the META m3u/xmltv URLs) with
     ``xtream.PASSWORD_MASK`` so the password is never persisted at rest; consumers
     re-inject it from the KMS-encrypted creds at play time.
-    ``country``: ISO-3166 alpha-2 hint for the egress geo-exit — panels behind
-    Cloudflare / a geo-fence block our datacenter IP, so the catalog fetch is
-    direct-first with a residential-egress retry (see ``iptv/egress.py``).
+    ``country``: dica ISO-3166 alpha-2 da fonte, guardada com ela. Painéis
+    atrás de Cloudflare / cerca geográfica bloqueiam o IP deste servidor; nesse
+    caso a fonte vira `client` e o aparelho do usuário busca (``iptv/egress.py``).
     """
     log.info("iptv_refresh_start", source_id=source_id, kind=source_kind)
     # Never persist credentialed URLs at rest — mask the Xtream password. Computed

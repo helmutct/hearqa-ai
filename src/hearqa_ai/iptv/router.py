@@ -151,10 +151,8 @@ class ConnectXtreamRequest(BaseModel):
     port: int | None = Field(default=None, ge=1, le=65535)
     scheme: str | None = Field(default=None, pattern="^https?$")
     label: str | None = Field(default=None, max_length=80)
-    # ISO-3166 alpha-2 of the user's Home country (from prefs). Picks the egress
-    # geo-exit so a Cloudflare/geo-shielded panel validates + loads from a
-    # residential IP in the right region. Optional — falls back to the server
-    # default exit when absent.
+    # ISO-3166 alpha-2 of the user's Home country (from prefs), guardado com a
+    # fonte. Opcional.
     country: str | None = Field(default=None, max_length=8)
 
 

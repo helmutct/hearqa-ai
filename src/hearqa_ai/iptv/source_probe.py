@@ -36,7 +36,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from hearqa_ai.iptv.egress import open_stream
+from hearqa_ai.iptv.egress import DEFAULT_UA, open_stream
 
 log = logging.getLogger(__name__)
 
@@ -50,9 +50,15 @@ CONCURRENCY = 3               # don't trip the provider's max-connections
 CONNECT_TIMEOUT = 7.0
 READ_TIMEOUT = 10.0
 
-# A real browser/VLC-ish UA — many panels 403 the default device UA. The probe also
-# RE-TESTS one sample without it to learn whether the UA is actually REQUIRED.
-BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+# O MESMO UA do resto das buscas a painel: identifica-se como HearQA.
+#
+# Era uma impersonação de Chrome 120 no Windows, com um comentário dizendo que
+# a sonda "RE-TESTA uma amostra sem ele" para aprender se o UA é necessário —
+# o que nunca existiu: `ua` não é passado por nenhum chamador. E a medição está
+# em `test_uma_pagina_de_erro_nao_e_uma_amostra`: sete UAs diferentes (VLC,
+# TiviMate, ExoPlayer…) deram no mesmo, porque o bloqueio é por IP, não por UA.
+# Fingir ser um browser não comprava nada e mentia para o outro lado.
+PROBE_UA = DEFAULT_UA
 
 # MPEG-TS PMT stream_type → codec (the ground truth; no frames decoded).
 _VCODEC = {0x01: "mpeg1", 0x02: "mpeg2", 0x10: "mpeg4", 0x1b: "h264", 0x24: "hevc", 0xea: "vc1"}
@@ -333,7 +339,7 @@ async def _read_capped(resp: Any, cap: int) -> bytes:
     return b"".join(chunks)
 
 
-async def _probe_one(real_url: str, *, country: str | None, ua: str | None = BROWSER_UA) -> dict[str, Any]:
+async def _probe_one(real_url: str, *, country: str | None, ua: str | None = PROBE_UA) -> dict[str, Any]:
     """Probe a single channel. Returns the delivery facts (best-effort)."""
     out: dict[str, Any] = {"ok": False}
     headers = {"User-Agent": ua} if ua else {}
