@@ -1,0 +1,137 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "adi casa",
+      "intents": [
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AskAdi",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "que {query}",
+            "quem {query}",
+            "quando {query}",
+            "onde {query}",
+            "como {query}",
+            "por que {query}",
+            "me diz {query}",
+            "sobre {query}",
+            "me fala {query}",
+            "qual {query}",
+            "quais {query}",
+            "quanto {query}",
+            "quem é {query}",
+            "o que é {query}",
+            "fala sobre {query}"
+          ]
+        },
+        {
+          "name": "PlayAdi",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "toca {query}",
+            "tocar {query}",
+            "põe {query}",
+            "poe {query}",
+            "coloca {query}",
+            "bota {query}",
+            "quero ouvir {query}",
+            "quero ver {query}",
+            "passa {query}",
+            "manda {query}",
+            "manda ai {query}",
+            "bota pra tocar {query}",
+            "poe pra tocar {query}",
+            "toca ai {query}",
+            "toca um {query}",
+            "toca uma {query}",
+            "toca umas de {query}",
+            "toca algo de {query}",
+            "toca alguma coisa de {query}",
+            "quero escutar {query}",
+            "quero uma musica de {query}",
+            "queria ouvir {query}",
+            "me toca {query}",
+            "coloca ai {query}",
+            "coloca um som de {query}",
+            "bota um som de {query}",
+            "som de {query}",
+            "musica de {query}",
+            "musica do {query}",
+            "musica da {query}",
+            "uma de {query}",
+            "mais um de {query}",
+            "aquela do {query}",
+            "toca de novo {query}",
+            "vamos de {query}",
+            "que tal {query}",
+            "toca esse {query}",
+            "toca essa {query}"
+          ]
+        },
+        {
+          "name": "ControlAdi",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "pausa {query}",
+            "para {query}",
+            "continua {query}",
+            "próxima {query}",
+            "volta {query}"
+          ]
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": []
+        }
+      ],
+      "types": []
+    }
+  }
+}

@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Virtualenv (uv places it at .venv by default)
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Local
+.env
+.env.local
+
+# Lambda deploy artifacts
+.aws-lambda-tmp/
+
+# ONNX model weights — downloaded at Docker build time by
+# scripts/download_model.py. Not committed (8.7 MB binary blob).
+models/*.onnx

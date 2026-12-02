@@ -1,0 +1,220 @@
+[project]
+name = "hearqa-ai"
+version = "0.1.0"
+description = "HearQA AI services: turn detection, live-AI streaming, category, OCR, summary, video, RAG"
+requires-python = ">=3.13"
+license = "MIT"
+authors = [{ name = "HearQA" }]
+
+# Every dependency is pinned at the latest stable PyPI release as of
+# May 2026 (per user directive — no version drift, no "best effort
+# minimum"). When bumping, run `uv lock --upgrade && uv run pytest`
+# and fix the breakage before merging — we do not lag the ecosystem.
+dependencies = [
+    # Server-side control-room client (alexa/tv.py). Present transitively
+    # today; declared because a transitive dep can vanish in a rebuild and the
+    # failure would be an ImportError inside the Lambda, not at build time.
+    "websockets>=12",
+    # Web framework. AWS Lambda Web Adapter (baked into the container at
+    # build time) bridges Lambda Function URL events to HTTP requests
+    # against uvicorn.
+    "fastapi>=0.136.3",
+    "uvicorn[standard]>=0.48.0",
+    # Config + validation
+    "pydantic>=2.13.4",
+    "pydantic-settings>=2.14.1",
+    # Observability
+    "structlog>=25.5.0",
+    "aws-lambda-powertools>=3.29.0",
+    # AWS clients
+    "aioboto3>=15.5.0", # async Bedrock + S3 client
+    # HTTP outbound (Java callbacks)
+    "httpx>=0.28.1",
+    # Robust charset detection for IPTV M3U/XMLTV feeds (latin-1/cp1252 feeds
+    # mislabeled as utf-8 — common in BR/PT/ES EPG — would otherwise mojibake).
+    "charset-normalizer>=3.4.0",
+    # numpy still used by RAG (embedding distance math) and a few other
+    # callers — kept after the audio-pipeline migration moved
+    # smart-turn-v3 + WeSpeaker (the previous ONNX consumers) to the
+    # separate hearqa-asr Lambda.
+    "numpy>=2.4.6",
+    # Cognito JWT validation. Lambda Function URLs don't ship with an
+    # API Gateway authorizer, so the Python service validates the bearer
+    # JWT itself against the pool's JWKS. The [cryptography] extra pulls
+    # in the native RS256 verifier needed for Cognito's signing
+    # algorithm.
+    "python-jose[cryptography]>=3.5.0",
+    # Speaker-embedding round-trip to the Java backend (Section B
+    # diarization). 256-dim float32 vectors msgpack-encoded to ~1.1 KB,
+    # base64'd for the JSON body. Pure-Python wheel, ~30 KB.
+    "msgpack>=1.1.2",
+    # PydanticAI — type-safe LLM agents with structured outputs. Used
+    # for every non-streaming Bedrock call (category classify, OCR,
+    # summary, video). Wraps Anthropic tool_use so structured outputs
+    # are validated by Pydantic instead of regex'd out of free-form
+    # prose. The live-AI streaming path stays on raw aioboto3 —
+    # PydanticAI adds a small per-call overhead that's acceptable for
+    # batch calls but not for token-by-token SSE.
+    #
+    # We deliberately install WITHOUT the [bedrock] extra: that extra
+    # pins boto3 >= 1.42.63 which conflicts with aioboto3 15.5.0's
+    # boto3 <= 1.40.61 ceiling. aioboto3 installs boto3 transitively
+    # at a version that satisfies its own constraint; PydanticAI's
+    # BedrockConverseModel works with any boto3 >= 1.34 (Bedrock
+    # converse API), so the version aioboto3 picks is fine.
+    "pydantic-ai-slim>=1.104.0",
+    # Official Anthropic Python SDK — used SOLELY for exact Claude
+    # tokenization via anthropic.Anthropic().count_tokens(). Replaces
+    # the 4-char-per-token heuristic that drifts 10-30 % near the
+    # 6 000-token cap. We do NOT use it to call Bedrock — aioboto3
+    # stays the path.
+    "anthropic>=0.105.2",
+    # Google Gen AI SDK — Vertex Gemini 2.5 Flash for video extraction
+    # (A4 migration from the deleted Java VideoAnalysisService).
+    # google-auth ships the ExternalAccountCredentials path the Java
+    # side uses for Workload Identity Federation; we replicate that
+    # auth chain in Python so the Python Lambda's AWS IAM credentials
+    # are exchanged for a GCP STS token without any service-account
+    # key JSON living anywhere.
+    "google-genai>=1.40.0",
+    "google-auth>=2.38.0",
+    # rank-bm25 — pure-Python BM25 ranker used by D4's hybrid
+    # retrieval. Tiny dep (~10 KB), no transitive footprint.
+    # Builds the per-query index in-memory from the user's chunks
+    # — at current scale (< 1000 chunks/user) this is ~10ms which
+    # is well below the embedding + DDB round-trip costs.
+    "rank-bm25>=0.2.2",
+    "groq>=0.11",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.4.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.15.15",
+    "pyright>=1.1.409",
+    "pytest-xdist>=3.8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hearqa_ai"]
+
+# ---------- Tooling -----------------------------------------------------------
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# A pragmatic strict default. ruff replaces black + isort + flake8 + pyupgrade.
+select = [
+    "E", "W",        # pycodestyle
+    "F",             # pyflakes
+    "I",             # isort
+    "B",             # bugbear
+    "UP",            # pyupgrade
+    "SIM",           # simplify
+    "ASYNC",         # async correctness
+    "RUF",           # ruff-specific
+]
+ignore = [
+    "E501",          # line length — let formatter handle it
+    # The linguistic module + JA/KO test fixtures deliberately use
+    # fullwidth question marks (？), Japanese full-stop (。), and the
+    # multiplication sign (×) as data — these are not "ambiguous" in our
+    # codebase, they're correct.
+    "RUF001",        # ambiguous string char
+    "RUF002",        # ambiguous docstring char
+    "RUF003",        # ambiguous comment char
+    # The tokenizer's remote path catches every exception by design —
+    # ANY failure mode of the upstream Anthropic API has to degrade to
+    # the heuristic without crashing prompt building. The catch shape is
+    # the whole point, not a sloppy code smell.
+    "BLE001",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pyright]
+include = ["src", "tests"]
+exclude = ["**/__pycache__", "**/.venv", "models"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"   # bump to "strict" once initial code is clean
+reportMissingTypeStubs = false  # boto3 etc. don't ship full stubs
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = [
+    # ⚠️ EM PARALELO POR PADRÃO, e a diferença é o que decide se a suíte é
+    # rodada. MEDIDO nesta máquina (10 núcleos): 387s em série contra 85s com
+    # `-n 8` — uma espera de seis minutos e meio para mudar uma vírgula é a
+    # forma como um gate deixa de ser usado.
+    #
+    # ⚠️ E ISSO EXIGE COLETA DETERMINÍSTICA. Um `uuid4()` dentro de um
+    # `parametrize` é avaliado na COLETA, então cada worker monta um id
+    # diferente e a suíte inteira aborta com "Different tests were collected
+    # between gw0 and gw1" — foi exatamente o que segurou o paralelo até
+    # agora. Ver `test_anon_identity.py`.
+    "-n", "8",
+    # `-v` imprime 4.110 linhas e afoga o que falhou. A contagem e os `F`
+    # bastam; `-v` continua disponível na linha de comando quando se quer.
+    "--tb=short",
+    "--strict-markers",
+    "--strict-config",
+    # The live gates are opt-in: they call real third-party APIs, so they
+    # cannot run in CI (flaky third party = red build people learn to ignore)
+    # and cannot run offline. Run them with `-m live` before shipping a change
+    # to search ranking or the lyrics ladder.
+    "-m", "not live",
+]
+markers = [
+    "live: hits real third-party APIs; opt in with `-m live`",
+    # ⚠️ `lento` NÃO É DESLIGADO POR PADRÃO, e a distinção importa: `live`
+    # sai da suíte porque depende de terceiros; `lento` FICA, porque testa
+    # código nosso e um gate que não roda não protege nada. A marca existe
+    # para o LAÇO DE EDIÇÃO — `-m "not lento"` enquanto se mexe numa
+    # vírgula, e a suíte inteira antes de publicar.
+    # ⚠️ AO PULAR OS LENTOS, REPITA `not live`: `-m` na linha de comando
+    # SUBSTITUI o do `addopts`, não compõe. Escrever só `-m "not lento"`
+    # LIGA os testes que chamam APIs reais — medido, quatro falharam e a
+    # suíte ficou mais LENTA. A forma certa é:
+    #
+    #     uv run pytest tests/ -m "not live and not lento"
+    "lento: gasta mais de 10s (integração real); pule com -m 'not live and not lento'",
+]
+filterwarnings = [
+    "error",
+    # boto3 emits a benign DeprecationWarning during async client teardown.
+    "ignore::DeprecationWarning:botocore",
+    # ResourceWarning from a garbage-collected socket/session.
+    #
+    # These fire in a __del__, long after the test that opened the handle
+    # finished, so pytest attributes them to whatever test happens to run
+    # NEXT. That makes a passing test fail for something it did not do —
+    # actively misleading, and it cost real time here: two iptv tests and
+    # two others were "failing" for leaks elsewhere, and every one of them
+    # passes in isolation.
+    #
+    # The underlying leak is understood and partly fixed: shared/dynamodb
+    # deliberately caches a long-lived resource (recreating it per call
+    # cost ~0.7s in credential + TLS setup), which is right in production
+    # where the loop outlives every request, but leaves a handle behind
+    # under pytest's per-test event loops. `tests/conftest.py` closes it
+    # after async tests. Sync TestClient tests cannot use that fixture, and
+    # the sync version I tried — spinning up its own loop — broke 7 tests
+    # by tearing a loop out from under async tests sharing module state.
+    #
+    # So: keep the real cleanup, stop the misattribution. A genuine
+    # resource bug shows up as a hang or an exhausted pool, not as an
+    # unrelated test turning red.
+    "ignore::ResourceWarning",
+]

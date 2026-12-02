@@ -1,0 +1,1234 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Como o app monta uma estação</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper: #F7F6F3;
+    --surface: #FFFFFF;
+    --ink: #17191C;
+    --ink-soft: #4A4F57;
+    --ink-faint: #7C838D;
+    --rule: #DEDBD4;
+    --rule-soft: #ECEAE4;
+    --gasta: #C8462E;
+    --gasta-bg: #FBEEEA;
+    --gratis: #2E7D6B;
+    --gratis-bg: #E9F2EF;
+    --banco: #B5842A;
+    --banco-bg: #FAF2E2;
+    --llm: #6B4FA8;
+    --llm-bg: #EFEAF6;
+    --yt: #C97A1E;
+    --yt-bg: #FBF1E4;
+    --body: "Inter", system-ui, -apple-system, sans-serif;
+    --display: "Fraunces", Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #121417; --surface: #1A1D21; --ink: #EDEBE6;
+      --ink-soft: #B3B8C0; --ink-faint: #868D97; --rule: #2E333A;
+      --rule-soft: #24282E; --gasta: #F0795C; --gasta-bg: #2A1A16;
+      --gratis: #5FBFA6; --gratis-bg: #152520; --banco: #DFB055;
+      --banco-bg: #261F10; --llm: #B39DDB; --llm-bg: #221C2E;
+      --yt: #E8A04A; --yt-bg: #2A2114;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #121417; --surface: #1A1D21; --ink: #EDEBE6;
+    --ink-soft: #B3B8C0; --ink-faint: #868D97; --rule: #2E333A;
+    --rule-soft: #24282E; --gasta: #F0795C; --gasta-bg: #2A1A16;
+    --gratis: #5FBFA6; --gratis-bg: #152520; --banco: #DFB055;
+    --banco-bg: #261F10; --llm: #B39DDB; --llm-bg: #221C2E;
+    --yt: #E8A04A; --yt-bg: #2A2114;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--body); font-size: 16px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; padding-inline: 32px; padding-block: 52px 90px; }
+  /* O TEXTO nao acompanha a largura total: linha longa cansa a leitura.
+     Quem estica e' o diagrama e as tabelas. */
+  .wrap > p, .wrap > h1, .wrap > h2, section > p, section > h2 { max-width: 68ch; }
+
+  h1 {
+    font-family: var(--display); font-weight: 600;
+    font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05;
+    letter-spacing: -0.02em; text-wrap: balance; margin: 0 0 16px;
+  }
+  .sub { font-size: 17px; color: var(--ink-soft); max-width: 54ch; margin: 0; }
+  .sub b { color: var(--ink); }
+
+  h2 {
+    font-family: var(--display); font-weight: 600;
+    font-size: clamp(1.35rem, 3.4vw, 1.75rem); line-height: 1.2;
+    letter-spacing: -0.01em; text-wrap: balance; margin: 0 0 10px;
+  }
+  section { margin-top: 60px; }
+  p { max-width: 62ch; }
+  .lede { color: var(--ink-soft); max-width: 60ch; margin: 0 0 24px; }
+  hr { border: 0; border-top: 1px solid var(--rule); margin: 0; }
+
+  /* ===== O FLUXOGRAMA =====
+     Fundo claro FIXO nos dois temas: as cores das caixas são a legenda
+     (quem faz cada passo) e precisam ser as mesmas sempre. */
+  .diagrama {
+    background: #FFFFFF;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 18px 14px;
+    overflow-x: auto;
+    margin: 34px 0 0;
+  }
+  .diagrama pre.mermaid { margin: 0; background: none; }
+  /* ⚠️ O mermaid.js aplica `max-width:100%` ao SVG, e e' esse max-width que
+     ENCOLHIA o diagrama inteiro para caber na largura — texto minusculo. A
+     regra abaixo mira o SVG: ele mantem o tamanho natural e ROLA dentro do
+     quadro (.diagrama tem overflow-x:auto). */
+  .diagrama svg { max-width: none !important; width: auto !important; height: auto !important; }
+  /* Caixa que a 1ª visita PULA: borda tracejada. Gerada do CSV (coluna `quando`). */
+  .legenda {
+    font-size: 13px; color: var(--ink-faint);
+    margin: 14px 0 0; text-align: center; max-width: none; line-height: 1.9;
+  }
+  .lg { font-weight: 700; padding: 1px 7px; border-radius: 2px; }
+  .lg-lastfm { color: var(--gratis); background: var(--gratis-bg); }
+  .lg-llm { color: var(--llm); background: var(--llm-bg); }
+  .lg-yt { color: var(--yt); background: var(--yt-bg); }
+  .lg-caro { color: var(--gasta); background: var(--gasta-bg); }
+  .lg-banco { color: var(--banco); background: var(--banco-bg); }
+  .lg-pulada { color: var(--ink-faint); border: 1.5px dashed var(--ink-faint); background: none; }
+  .lg-escrita { color: var(--ink); border: 3px solid var(--ink-faint); background: none; }
+  .formas { font-size: 12.5px; color: var(--ink-faint); text-align: center; margin: 4px 0 0; }
+  code {
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 0.87em; background: var(--rule-soft);
+    padding: 0.1em 0.34em; border-radius: 3px;
+  }
+
+  /* ===== tabelas ===== */
+  .tabela-wrap { overflow-x: auto; margin: 22px 0 0; }
+  table { border-collapse: collapse; width: 100%; min-width: 540px; font-size: 14.5px; }
+  th {
+    text-align: left; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint);
+    border-bottom: 1px solid var(--ink); padding: 0 14px 9px 0;
+    vertical-align: bottom; line-height: 1.4;
+  }
+  td {
+    padding: 13px 14px 13px 0; border-bottom: 1px solid var(--rule-soft);
+    vertical-align: top; color: var(--ink-soft); line-height: 1.5;
+  }
+  td b { color: var(--ink); }
+  td.num {
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+    font-weight: 700; font-size: 1.05rem;
+  }
+  td.t-caro { color: var(--gasta); }
+  td.t-barato { color: var(--gratis); }
+  td.svc { color: var(--ink); font-weight: 600; }
+  td.svc small {
+    display: block; font-weight: 400; font-size: 12.5px;
+    color: var(--ink-faint); margin-top: 2px;
+  }
+  td.caixa { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  td.caixa .ator {
+    display: inline-block; font-size: 10.5px; font-weight: 700;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 2px 6px; border-radius: 2px; margin-right: 6px; vertical-align: 1px;
+  }
+  td.caixa .id { font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px; color: var(--ink-faint); margin-right: 8px; }
+  /* A tabela GERADA das caixas: a primeira coluna quebra linha (senao ela
+     engole a largura e "o que decide" vira um fio), e as larguras sao fixas. */
+  .caixas table { table-layout: fixed; min-width: 900px; }
+  .caixas td.caixa { white-space: normal; width: 24%; }
+  .caixas td.decide { width: 34%; }
+  .caixas td.quando { width: 11%; white-space: normal; }
+  .caixas td.mono { width: 17%; word-break: break-all; }
+  .caixas td.medido { width: 14%; font-size: 13px; }
+  tr.sub td.caixa { padding-left: 22px; font-weight: 500; }
+  tr:target td { background: var(--rule-soft); }
+  .a-lastfm { color: var(--gratis); background: var(--gratis-bg); }
+  .a-llm { color: var(--llm); background: var(--llm-bg); }
+  .a-yt { color: var(--yt); background: var(--yt-bg); }
+  .a-caro { color: var(--gasta); background: var(--gasta-bg); }
+  .a-banco { color: var(--banco); background: var(--banco-bg); }
+  .a-app, .a-ouvinte { color: var(--ink-soft); background: var(--rule-soft); }
+  td.mono { font-family: "SFMono-Regular", Consolas, monospace; font-size: 13px; color: var(--ink); }
+  td.mono a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--ink-faint); }
+  td.mono a + a { display: block; margin-top: 3px; }
+  td.quando { white-space: nowrap; font-size: 13px; }
+  .custo-cel { white-space: nowrap; font-weight: 700; font-size: 13px; }
+
+  .apos-diag {
+    margin: 44px 0 0; padding-top: 22px;
+    border-top: 1px solid var(--rule);
+    font-size: 15px; color: var(--ink-faint); font-style: italic;
+  }
+
+  /* ===== OS DOIS LIMITES DIARIOS ===== */
+  .bolsos { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .bolso { padding: 20px 22px; border-radius: 3px; }
+  .b1 { background: var(--gasta-bg);  border-left: 3px solid var(--gasta); }
+  .b2 { background: var(--gratis-bg); border-left: 3px solid var(--gratis); }
+  .bolso-n {
+    font-family: var(--display); font-size: 2rem; font-weight: 600;
+    line-height: 1; margin: 0; letter-spacing: -0.02em;
+  }
+  .b1 .bolso-n { color: var(--gasta); }
+  .b2 .bolso-n { color: var(--gratis); }
+  .bolso-u { font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+             text-transform: uppercase; color: var(--ink-faint); margin: 4px 0 12px; }
+  .bolso p:last-child { margin: 0; font-size: 14.5px; color: var(--ink-soft); }
+
+  /* Duas colunas de notas em tela larga. */
+  @media (min-width: 1100px) {
+    .notas-duplas { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+    .notas-duplas .nota { margin: 0; }
+  }
+
+  /* ===== caixa de nota ===== */
+  .nota {
+    background: var(--surface); border: 1px solid var(--rule);
+    border-left: 3px solid var(--ink); padding: 20px 22px;
+    border-radius: 3px; margin: 26px 0;
+  }
+  .nota-t { font-weight: 700; font-size: 15px; margin: 0 0 8px; }
+  .nota p { margin: 0; font-size: 14.5px; color: var(--ink-soft); }
+  .nota p + p { margin-top: 10px; }
+
+  .exemplo {
+    font-size: 14.5px; background: var(--rule-soft);
+    padding: 14px 18px; border-radius: 3px; margin: 18px 0;
+    color: var(--ink-soft);
+  }
+  .exemplo b { color: var(--ink); }
+
+  /* ===== lista de sintomas ===== */
+  .sint { display: grid; gap: 2px; }
+  .sintoma { background: var(--surface); border: 1px solid var(--rule); padding: 16px 20px; }
+  .sintoma + .sintoma { border-top: 0; }
+  .sintoma-q { font-weight: 700; font-size: 15px; margin: 0 0 5px; }
+  .sintoma-a { margin: 0; font-size: 14.5px; color: var(--ink-soft); }
+  .sintoma-a a { color: var(--ink); text-decoration: none; border-bottom: 1px dotted var(--ink-faint); }
+
+  footer {
+    margin-top: 66px; padding-top: 22px; border-top: 1px solid var(--rule);
+    font-size: 13.5px; color: var(--ink-faint);
+  }
+  footer p { max-width: 60ch; }
+
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <h1>Como o app monta uma estação</h1>
+  <p class="sub">
+    Alguém pede música e recebe 20 faixas — mas <b>não de uma vez</b>: a
+    primeira sai na frente e começa a tocar, e as outras 19 chegam em rodadas
+    enquanto ela toca. Cada caixa é <b>uma ação</b> e começa por <b>quem a
+    faz</b>: Last.fm, LLM, YouTube ou o banco.
+  </p>
+
+  <figure class="diagrama">
+<pre class="mermaid">
+%%{init: {"theme":"base","themeVariables":{"background":"#FFFFFF","primaryColor":"#FFFFFF","primaryTextColor":"#17191C","primaryBorderColor":"#C9C4B8","lineColor":"#8A8578","secondaryColor":"#F7F6F3","tertiaryColor":"#F7F6F3","fontSize":"15px","edgeLabelBackground":"#FFFFFF"},"flowchart":{"nodeSpacing":40,"rankSpacing":42,"padding":12,"useMaxWidth":false,"htmlLabels":true,"curve":"basis"}}}%%
+flowchart TD
+    A(["Pessoa pede música — ex.: forró"]) --> Q1{"É a 1ª música, <br/>ou as outras 19?"}
+
+    Q1 -->|"a 1ª — tem de começar já"| R[("<b>Banco</b> · lê a lista guardada <br/>e manda tocar o que tiver")]
+    Q1 -->|"as outras 19 — a música <br/>já está tocando"| Q2{"Pediu um gênero <br/>ou um artista?"}
+
+    Q2 -->|"artista"| LA["<b>Last.fm</b> · pede as músicas <br/>mais conhecidas do artista"]
+    Q2 -->|"gênero"| N1["<b>LLM</b> · confere o nome do gênero <br/>rock classico → classic rock"]
+
+    N1 --> L1["<b>Last.fm</b> · pede quem toca o gênero <br/>→ 12 artistas"]
+    L1 --> N2{"<b>LLM</b> · o texto digitado <br/>é nome de gênero?"}
+    N2 -->|"não"| N3["<b>LLM</b> · nomeia os 12 artistas <br/>no lugar do Last.fm"]
+    N2 -->|"sim"| L2
+    N3 --> L2["<b>Last.fm</b> · pede as músicas conhecidas <br/>do gênero e de cada um dos 12"]
+
+    L2 --> B1
+    LA --> B1
+    B1[("<b>Banco</b> · quais dessas músicas <br/>já estão guardadas?")]
+    B1 --> Q3{"Faltam <br/>músicas?"}
+
+    Q3 -->|"não"| B4
+    Q3 -->|"sim"| Y1["<b>YouTube</b> · lista o canal de 2 artistas <br/>barato: 2 de 10.000 por dia"]
+    Y1 --> Y2["<b>YouTube</b> · busca pelo nome só o que faltou <br/>caro: 1 de 100 por dia · no máx. 4"]
+    Y2 --> Y3["Tira quem não é do artista pedido <br/>Xangai pediu, Shanghai veio"]
+    Y3 --> LB["<b>Last.fm</b> · quem canta esta gravação? <br/>só troca o nome se o catálogo confirmar"]
+    LB --> B3[("<b>Banco</b> · guarda tudo <br/>que achou")]
+    B3 --> B4
+
+    R -->|"a música começa a tocar; o app volta <br/>aqui para buscar as outras 19"| Q1
+    B4[("<b>Banco</b> · lê de cada música: ouvintes, <br/>posição no artista, julgamentos")]
+    B4 --> B7[("<b>Banco</b> · busca as músicas FAMOSAS deste <br/>gênero que já estão guardadas, e põe na frente")]
+    B7 --> F1["Tira o que a pessoa já ouviu, <br/>as repetidas e as já reprovadas"]
+    F1 --> N4["<b>LLM</b> · é música mesmo? <br/>tira aula, podcast, live"]
+    N4 --> N5["<b>LLM</b> · canta o artista mesmo? <br/>cover e karaokê vão para o fim"]
+    N5 --> Q6{"As músicas que respondem o pedido <br/>já enchem as 20 vagas?"}
+    Q6 -->|"enchem — o resto do catálogo <br/>nem entra no sorteio"| O1
+    Q6 -->|"não enchem — o catálogo <br/>completa por trás delas"| O1
+    O1["Ordena por fama, sorteia entre <br/>parecidas, alterna os artistas"]
+    O1 --> O2["Escolhe as 20 entre 40 candidatos <br/>as famosas pegam vaga primeiro"]
+    O2 --> Q4{"Deu 20?"}
+
+    Q4 -->|"não"| B5[("<b>Banco</b> · completa com os mesmos <br/>artistas, depois gênero vizinho")]
+    Q4 -->|"sim"| B6
+    B5 --> B6[("<b>Banco</b> · guarda o resultado <br/>para o próximo pedido")]
+    B6 --> Q5{"A fila já <br/>tem 20?"}
+    Q5 -->|"não, e a última rodada <br/>trouxe faixa nova"| Q1
+    Q5 -->|"sim — ou a rodada <br/>não trouxe nada"| Z(["Fila completa: a pessoa <br/>ouve sem interrupção"])
+
+    classDef inicio fill:#17191C,stroke:#17191C,color:#FFFFFF,font-weight:bold
+    classDef lastfm fill:#E9F2EF,stroke:#2E7D6B,stroke-width:2px,color:#17191C
+    classDef llm fill:#EFEAF6,stroke:#6B4FA8,stroke-width:2px,color:#17191C
+    classDef yt fill:#FBF1E4,stroke:#C97A1E,stroke-width:2px,color:#17191C
+    classDef caro fill:#FBEEEA,stroke:#C8462E,stroke-width:3px,color:#17191C
+    classDef banco fill:#FAF2E2,stroke:#B5842A,stroke-width:2px,color:#17191C
+    classDef app fill:#FFFFFF,stroke:#C9C4B8,stroke-width:1.5px,color:#17191C
+    classDef decisao fill:#F7F6F3,stroke:#8A8578,stroke-width:2px,color:#17191C
+
+    class A,Z inicio
+    class L1,L2,LA,LB lastfm
+    class N1,N2,N3,N4,N5 llm
+    class Y1 yt
+    class Y2 caro
+    class R,B1,B3,B4,B5,B6,B7 banco
+    class F1,O1,O2,Y3 app
+    class Q1,Q2,Q3,Q4,Q5,Q6 decisao
+
+    click A href "#caixa-A"
+    click B1 href "#caixa-B1"
+    click B3 href "#caixa-B3"
+    click B4 href "#caixa-B4"
+    click B5 href "#caixa-B5"
+    click B6 href "#caixa-B6"
+    click B7 href "#caixa-B7"
+    click F1 href "#caixa-F1"
+    click L1 href "#caixa-L1"
+    click L2 href "#caixa-L2"
+    click LA href "#caixa-LA"
+    click LB href "#caixa-LB"
+    click N1 href "#caixa-N1"
+    click N2 href "#caixa-N2"
+    click N3 href "#caixa-N3"
+    click N4 href "#caixa-N4"
+    click N5 href "#caixa-N5"
+    click O1 href "#caixa-O1"
+    click O2 href "#caixa-O2"
+    click Q1 href "#caixa-Q1"
+    click Q2 href "#caixa-Q2"
+    click Q3 href "#caixa-Q3"
+    click Q4 href "#caixa-Q4"
+    click Q5 href "#caixa-Q5"
+    click Q6 href "#caixa-Q6"
+    click R href "#caixa-R"
+    click Y1 href "#caixa-Y1"
+    click Y2 href "#caixa-Y2"
+    click Y3 href "#caixa-Y3"
+    click Z href "#caixa-Z"
+    classDef pulada stroke-dasharray:6 4
+    class B3,B6,L1,L2,LA,LB,N1,N3,N4,N5,Q3,Q4,Y1,Y2,Y3 pulada
+    classDef escrita stroke-width:3px
+    class B3,B6,LB,N4,N5,Y1,Y3 escrita
+</pre>
+  </figure>
+  <p class="legenda">
+    <span class="lg lg-lastfm">Last.fm</span> &nbsp;
+    <span class="lg lg-llm">LLM</span> &nbsp;
+    <span class="lg lg-yt">YouTube barato</span> &nbsp;
+    <span class="lg lg-caro">YouTube caro — a única caixa que gasta das 100</span> &nbsp;
+    <span class="lg lg-banco">banco</span> &nbsp;
+    <span class="lg lg-pulada">tracejada = a 1ª música pula esta caixa</span>
+    &nbsp;
+    <span class="lg lg-escrita">borda grossa = escreve no banco: vale para TODOS os ouvintes, não só esta visita</span>
+  </p>
+  <p class="formas">retângulo = ação &nbsp;·&nbsp; losango = decisão &nbsp;·&nbsp; cilindro = leitura ou gravação no banco &nbsp;·&nbsp; clique numa caixa para ver o que ela decide</p>
+
+  <div class="nota" style="margin-top:30px">
+    <p class="nota-t">A fila não chega pronta — ela cresce enquanto a música toca</p>
+    <p>
+      O app devolve a <b>primeira música em ~1 segundo</b> e manda tocar. As
+      outras 19 vêm depois, em <b>rodadas</b>, sem ninguém esperando: cada
+      rodada percorre o fluxo inteiro de novo e acrescenta o que achou.
+    </p>
+    <p>
+      <b>Por que em rodadas e não de uma vez:</b> uma rodada rende 5 a 15
+      faixas. Com uma chamada só, a fila parava no meio — medido: Queen 8,
+      The Cranberries 8, John Lennon 9. Então o app insiste até fechar 20,
+      com teto de <b>6 rodadas</b>.
+    </p>
+    <p>
+      <b>E dois freios, porque cada rodada pode custar busca.</b> Ele para
+      assim que a fila chega a 20, e para na hora se uma rodada <b>não trouxe
+      faixa nova</b> — sinal de que aquela cena secou. Sem o segundo freio, um
+      clique em <code>sertanejo</code> gastou <b>três rodadas pagas</b> relendo
+      a mesma lista e terminou com 40 faixas para um alvo de 20.
+    </p>
+    <p>
+      <b>E a primeira música não passa por tudo.</b> Ela sai do que o banco já
+      tem, reordenado — as caixas tracejadas (a LLM que julga, a conferência de
+      quem canta, a busca) só rodam nas rodadas seguintes e na escrita. Um lixo
+      na primeira visita de uma cena nova não é uma caixa que falhou: é uma
+      caixa que <b>ainda não rodou</b>.
+    </p>
+  </div>
+
+  <div class="tabela-wrap caixas">
+    <table>
+      <thead>
+        <tr>
+          <th>caixa</th>
+          <th>o que decide</th>
+          <th>quando roda</th>
+          <th>função no código</th>
+          <th>medido</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr id="caixa-A">
+          <td class="caixa"><span class="id">A</span><span class="ator a-ouvinte">ouvinte</span>Pessoa pede música — ex.: forró</td>
+          <td class="decide">O pedido chega como texto: um gênero, um artista ou uma música.</td>
+          <td class="quando">—</td>
+          <td class="mono">—</td>
+          <td class="medido">—</td>
+        </tr>
+        <tr id="caixa-Q1">
+          <td class="caixa"><span class="id">Q1</span><span class="ator a-app">app</span>É a 1ª música, ou as outras 19?</td>
+          <td class="decide">A 1ª música sai pelo /play em até 2,5s; as outras 19 vêm pelo /radio em rodadas, enquanto ela toca.</td>
+          <td class="quando">—</td>
+          <td class="mono">—</td>
+          <td class="medido">decisoes-medidas §5 — a primeira em ~1s, as outras em rodadas; teto de 6 rodadas</td>
+        </tr>
+        <tr id="caixa-R">
+          <td class="caixa"><span class="id">R</span><span class="ator a-banco">banco</span>Banco · lê a lista guardada e manda tocar o que tiver</td>
+          <td class="decide">Abre a lista salva do último pedido deste gênero (até 200 músicas) e manda tocar na hora, sem consultar ninguém de fora. As já reprovadas não saem do banco.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_do_pool_guardado</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:load</a></td>
+          <td class="medido">decisoes-medidas §4 — 5 listas custaram ~1.000; as 100 estações seguintes custaram 0</td>
+        </tr>
+        <tr id="caixa-Q2">
+          <td class="caixa"><span class="id">Q2</span><span class="ator a-app">app</span>Pediu um gênero ou um artista?</td>
+          <td class="decide">Decide o caminho: artista vai direto ao Last.fm; gênero passa pela LLM e pela tag.</td>
+          <td class="quando">1ª visita</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/queue_builder.py">home/queue_builder.py:seed_for</a><a href="../../src/hearqa_ai/home/stations.py">home/stations.py:semente_declarada</a></td>
+          <td class="medido">decisoes-medidas §6 — a grafia declarada no catálogo vence a digitada (forró × forro)</td>
+        </tr>
+        <tr id="caixa-LA">
+          <td class="caixa"><span class="id">LA</span><span class="ator a-lastfm">Last.fm</span>Last.fm · pede as músicas mais conhecidas do artista</td>
+          <td class="decide">artist.getTopTracks: até 30 músicas, da mais conhecida à menos. Relativo ao próprio artista — nunca diz se ele é conhecido.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_from_catalogue</a><a href="../../src/hearqa_ai/home/providers/lastfm.py">home/providers/lastfm.py:artist_top_tracks</a></td>
+          <td class="medido">decisoes-medidas §1 — o topo de um desconhecido pontua 100% de si mesmo</td>
+        </tr>
+        <tr id="caixa-N1">
+          <td class="caixa"><span class="id">N1</span><span class="ator a-llm">LLM</span>LLM · confere o nome do gênero (rock classico → classic rock)</td>
+          <td class="decide">Só para gênero, nunca para artista: pedir a grafia canônica de um NOME DE ARTISTA trocaria o pedido por outro.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_canonizar</a></td>
+          <td class="medido">&quot;rock classico&quot; dá 42 músicas sem cânone; &quot;classic rock&quot; dá 138 com o cânone inteiro</td>
+        </tr>
+        <tr id="caixa-L1">
+          <td class="caixa"><span class="id">L1</span><span class="ator a-lastfm">Last.fm</span>Last.fm · pede quem toca o gênero → 12 artistas</td>
+          <td class="decide">tag.getTopArtists. Responde a QUALQUER frase, mesmo que não seja música. Cache de 7 dias.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/providers/lastfm.py">home/providers/lastfm.py:tag_top_artists</a><a href="../../src/hearqa_ai/home/discovery/sementes.py">home/discovery/sementes.py:build_seed_set</a></td>
+          <td class="medido">decisoes-medidas §6 — a tag NÃO é o cânone da cena</td>
+        </tr>
+        <tr id="caixa-N2">
+          <td class="caixa"><span class="id">N2</span><span class="ator a-llm">LLM</span>LLM · o texto digitado é nome de gênero?</td>
+          <td class="decide">Lê SÓ o texto digitado, sem ver os 12 nomes. &quot;forró&quot; é nome; &quot;rock internacional&quot; é descrição de fora — e para esses o Last.fm devolve artista errado.</td>
+          <td class="quando">1ª visita</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/router.py">home/router.py:_is_station_ask</a></td>
+          <td class="medido">1 erro em 34 gêneros testados; mostrar a lista à LLM derrubou 9 gêneros certos (Alceu Valença no frevo)</td>
+        </tr>
+        <tr id="caixa-N3">
+          <td class="caixa"><span class="id">N3</span><span class="ator a-llm">LLM</span>LLM · nomeia os 12 artistas no lugar do Last.fm</td>
+          <td class="decide">Quando o texto é descrição de fora, a LLM nomeia os artistas. Ela não vê o banco, então pode citar quem o app não acha no YouTube.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/seeds.py">home/seeds.py:artists_for_genre</a></td>
+          <td class="medido">decisoes-medidas §6 — acontece em metade das vezes</td>
+        </tr>
+        <tr id="caixa-L2">
+          <td class="caixa"><span class="id">L2</span><span class="ator a-lastfm">Last.fm</span>Last.fm · pede as músicas conhecidas do gênero e de cada um dos 12</td>
+          <td class="decide">Duas chamadas: tag.getTopTracks (até 100 do gênero) e artist.getTopTracks (até 30 por artista). Somadas e sem repetição.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_from_banked_names</a></td>
+          <td class="medido">decisoes-medidas §1 — sem a pergunta do gênero o banco tinha 1 de 100 canônicas de enka</td>
+        </tr>
+        <tr id="caixa-B1">
+          <td class="caixa"><span class="id">B1</span><span class="ator a-banco">banco</span>Banco · quais dessas músicas já estão guardadas?</td>
+          <td class="decide">Procura cada música pelo nome (artista + título). Zero cota. Admite no lote o que passa na estrutura, não é duplicata e não estoura o teto do artista.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_Batch.admit</a></td>
+          <td class="medido">meta: 200 guardadas, ou todas que o Last.fm nomeou</td>
+        </tr>
+        <tr id="caixa-Q3">
+          <td class="caixa"><span class="id">Q3</span><span class="ator a-app">app</span>Faltam músicas?</td>
+          <td class="decide">Compara o que o Last.fm nomeou com o que o banco tem. Quantas faltam — e quantas CONHECIDAS faltam — é o que decide quanto buscar.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/plan.py">home/discovery/plan.py:plan_for</a><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:pode_gastar</a><a href="../../src/hearqa_ai/home/discovery/coverage.py">home/discovery/coverage.py:_e_famoso</a></td>
+          <td class="medido">decisoes-medidas §3 — 200 obscuras e 200 conhecidas davam a mesma resposta; por isso a segunda conta; §4.24 — a conta comparava posição na cena com posição no catálogo do artista e lia 5 onde faltavam 94; o conserto lê `source`</td>
+        </tr>
+        <tr id="caixa-Y1">
+          <td class="caixa"><span class="id">Y1</span><span class="ator a-yt">YouTube</span>YouTube · lista o canal de 2 artistas (barato: 2 de 10.000 por dia)</td>
+          <td class="decide">playlistItems: o catálogo de um artista que o app já conhece. Vem primeiro porque é 100× mais barato por música que a busca. Serve à PRÓXIMA visita.</td>
+          <td class="quando">escrita no banco</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_schedule_harvest</a><a href="../../src/hearqa_ai/home/discovery/harvest.py">home/discovery/harvest.py:harvest_and_bank</a></td>
+          <td class="medido">2 canais · 30 vídeos cada · ~22 servem · listar custou 0,14 por música contra 4,00 da busca</td>
+        </tr>
+        <tr id="caixa-Y2">
+          <td class="caixa"><span class="id">Y2</span><span class="ator a-yt">YouTube</span>YouTube · busca pelo nome só o que faltou (caro: 1 de 100 por dia · no máx. 4)</td>
+          <td class="decide">search.list, uma música por vez. Devolve 25 vídeos DA MESMA música; o app escolhe 1. Nunca busca pelo gênero: devolveria livestream e aula.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_from_fanout</a><a href="../../src/hearqa_ai/home/discovery/search.py">home/discovery/search.py:find_all</a></td>
+          <td class="medido">decisoes-medidas §3 — 1 de 100 por dia do app inteiro; teto de 4 por pessoa</td>
+        </tr>
+        <tr id="caixa-Y3">
+          <td class="caixa"><span class="id">Y3</span><span class="ator a-app">app</span>Tira quem não é do artista pedido (Xangai pediu, Shanghai veio)</td>
+          <td class="decide">Corte de relevância quando a semente é um NOME de artista: fica só quem casa o nome. Nunca esvazia — se o corte levaria tudo, devolve o original. Não roda em semente multi-palavra.</td>
+          <td class="quando">refil; escrita no banco</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/search.py">home/discovery/search.py:find_all</a></td>
+          <td class="medido">corta exatamente os 3 Shanghai (0.00) e mantém os 21 do Xangai real (1.00); em &#x27;Alceu Valença Anunciação Cutaway…&#x27; manteria 0 de 24 — por isso só nome puro</td>
+        </tr>
+        <tr id="caixa-LB">
+          <td class="caixa"><span class="id">LB</span><span class="ator a-lastfm">Last.fm</span>Last.fm · quem canta esta gravação? (só troca o nome se o catálogo confirmar)</td>
+          <td class="decide">O modelo lê (título, canal) e nomeia o artista. Antes de gravar: a ordem do título é conferida (ARTISTA - MÚSICA × MÚSICA - ARTISTA) e trocar um nome já gravado exige que o catálogo confirme o novo. Manter não exige nada.</td>
+          <td class="quando">escrita no banco</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_com_artista_resolvido</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_ordem_confirmada</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_o_catalogo_apoia</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_com_a_ordem_do_gravado</a></td>
+          <td class="medido">decisoes-medidas §2 — performs_track 14/14 genuínos e 10/10 impostores; só 19 de 45 atribuições do pool são corroboradas, e Falamansa está entre as 26 — por isso manter não exige apoio</td>
+        </tr>
+        <tr id="caixa-B3">
+          <td class="caixa"><span class="id">B3</span><span class="ator a-banco">banco</span>Banco · guarda tudo que achou</td>
+          <td class="decide">Grava o que a busca trouxe na ficha de cada música (índice), depois de filtrar o que não é YouTube, não tem estrutura de música ou já está lá.</td>
+          <td class="quando">escrita no banco</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_refresh_station_pool</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_garante_linha_no_indice</a></td>
+          <td class="medido">decisoes-medidas §4 — 683 de 948 faixas eram órfãs no índice antes desta escrita</td>
+        </tr>
+        <tr id="caixa-B4">
+          <td class="caixa"><span class="id">B4</span><span class="ator a-banco">banco</span>Banco · lê de cada música: ouvintes, posição no artista, julgamentos</td>
+          <td class="decide">Lê a ficha: ouvintes, posição no catálogo do artista, veredito de fama de visitas anteriores. É isso que ordena a fila — sem isso ela sai na ordem em que foi gravada.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/fame.py">home/discovery/fame.py:vereditos_do_banco</a><a href="../../src/hearqa_ai/home/discovery/song_store.py">home/discovery/song_store.py:fatos_de</a></td>
+          <td class="medido">decisoes-medidas §1 — ~13% caem aqui por já terem sido reprovadas</td>
+        </tr>
+        <tr id="caixa-B7">
+          <td class="caixa"><span class="id">B7</span><span class="ator a-banco">banco</span>Banco · busca as músicas FAMOSAS deste gênero que já estão guardadas, e põe na frente</td>
+          <td class="decide">As músicas que respondem ESTE pedido vão à frente do pool — acrescenta, nunca substitui.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/fila.py">home/fila.py:_com_as_famosas</a><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:_das_famosas_do_banco</a></td>
+          <td class="medido">decisoes-medidas §5.20 — publicando cego à fama: forró 20 → 2, jazz 4, samba 9; o veredito global servia Beatles fora do top 200 como famosa</td>
+        </tr>
+        <tr id="caixa-F1">
+          <td class="caixa"><span class="id">F1</span><span class="ator a-app">app</span>Tira o que a pessoa já ouviu, as repetidas e as já reprovadas</td>
+          <td class="decide">Quatro filtros com quatro sintomas diferentes — ver F1a a F1d.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono">—</td>
+          <td class="medido">—</td>
+        </tr>
+        <tr id="caixa-F1a" class="sub">
+          <td class="caixa"><span class="id">F1a</span><span class="ator a-app">app</span>Tira o que a pessoa já ouviu</td>
+          <td class="decide">O que o cliente mandou em exclude (está tocando ou já tocou) não volta.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:build_radio_batch</a><a href="../../src/hearqa_ai/home/queue_builder.py">home/queue_builder.py:queue_for</a></td>
+          <td class="medido">decisoes-medidas §5 — o histórico de 30 dias tira metade do pool</td>
+        </tr>
+        <tr id="caixa-F1b" class="sub">
+          <td class="caixa"><span class="id">F1b</span><span class="ator a-app">app</span>Tira as repetidas</td>
+          <td class="decide">Uma vaga por música: a mesma música em outra embalagem (ao vivo, remaster) não ocupa duas vagas.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_Batch.admit</a><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:_uma_vaga_por_musica</a></td>
+          <td class="medido">decisoes-medidas §2 — a mesma música em duas escritas; §4.12 — o teto por composição foi TENTADO E REVERTIDO: cortar a repetição apagou 9 artistas cuja única faixa no pool era uma gravação repetida (Alceu Valença, Marina Elali)</td>
+        </tr>
+        <tr id="caixa-F1c" class="sub">
+          <td class="caixa"><span class="id">F1c</span><span class="ator a-app">app</span>Tira as já reprovadas</td>
+          <td class="decide">O que uma visita anterior reprovou (não é música, não é o artista) não sai mais do banco.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:load</a></td>
+          <td class="medido">decisoes-medidas §4</td>
+        </tr>
+        <tr id="caixa-F1d" class="sub">
+          <td class="caixa"><span class="id">F1d</span><span class="ator a-app">app</span>Tira faixa com tabela de fama e zero ouvintes (não está no desenho)</td>
+          <td class="decide">Quando o Last.fm TEM a tabela do artista e a música marca zero ouvintes, ela sai — mesmo deixando a fila curta. Sem tabela, fica (abstenção).</td>
+          <td class="quando">1ª visita (se o prazo deixar); refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:_drop_unheard</a></td>
+          <td class="medido">decisoes-medidas §1 — &#x27;não sei&#x27; fica no meio; &#x27;sei que não está&#x27; vai para o fim</td>
+        </tr>
+        <tr id="caixa-N4">
+          <td class="caixa"><span class="id">N4</span><span class="ator a-llm">LLM</span>LLM · é música mesmo? (tira aula, podcast, live)</td>
+          <td class="decide">Remove o que não é música: aula de violão, podcast, transmissão ao vivo, vídeo de 45 minutos. Roda na escrita, nunca na 1ª visita.</td>
+          <td class="quando">escrita no banco</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_judge</a><a href="../../src/hearqa_ai/home/discovery/classify.py">home/discovery/classify.py:non_song_indexes</a><a href="../../src/hearqa_ai/home/discovery/harvest.py">home/discovery/harvest.py:_drop_non_songs</a></td>
+          <td class="medido">18 de 18 acertos no teste de &#x27;é música?&#x27;; não distingue forró de funk</td>
+        </tr>
+        <tr id="caixa-N5">
+          <td class="caixa"><span class="id">N5</span><span class="ator a-llm">LLM</span>LLM · canta o artista mesmo? (cover e karaokê vão para o fim)</td>
+          <td class="decide">Rebaixa, nunca remove: cover, karaokê e remix vão para o fim da fila. Aprova tanto o hit quanto a obscura do mesmo artista — por isso o rank existe.</td>
+          <td class="quando">escrita no banco; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_judge</a><a href="../../src/hearqa_ai/shared/recording_judge.py">shared/recording_judge.py:judge_titles</a><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:_ranked</a></td>
+          <td class="medido">decisoes-medidas §1 — seis pares hit/obscura do mesmo artista, aprovou os doze; §4.14 — o juiz precisa do CANAL: só com o título, &#x27;VERSÃO FORROZINHO&#x27; passa; com label(título, canal), rebaixa</td>
+        </tr>
+        <tr id="caixa-Q6">
+          <td class="caixa"><span class="id">Q6</span><span class="ator a-app">app</span>As músicas que respondem o pedido já enchem as 20 vagas?</td>
+          <td class="decide">Se as do pedido enchem, o resto do catálogo nem entra no sorteio; se não, o catálogo completa por trás delas.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/fila.py">home/fila.py:_com_as_famosas</a></td>
+          <td class="medido">decisoes-medidas §5</td>
+        </tr>
+        <tr id="caixa-O1">
+          <td class="caixa"><span class="id">O1</span><span class="ator a-app">app</span>Ordena por fama, sorteia entre parecidas, alterna os artistas</td>
+          <td class="decide">Três sinais (veredito, posição no artista, audiência) dão uma BANDA; o acaso escolhe dentro dela; o rodízio alterna os artistas. A ordem dentro de cada grupo é preservada.</td>
+          <td class="quando">1ª visita (parcial); refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:ordena_a_fila</a><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:_quem_toca_hoje</a><a href="../../src/hearqa_ai/home/fila.py">home/fila.py:_spaced</a><a href="../../src/hearqa_ai/home/fila.py">home/fila.py:_so_a_fama</a></td>
+          <td class="medido">decisoes-medidas §5.20 — Metallica 9 faixas/4 artistas antes do rodízio; Queen servia 1 de 20 uploads sem o âncora; proteger duas bandas derrubou a variação de 51% para 10%</td>
+        </tr>
+        <tr id="caixa-O2">
+          <td class="caixa"><span class="id">O2</span><span class="ator a-app">app</span>Escolhe as 20 entre 40 candidatos (as famosas pegam vaga primeiro)</td>
+          <td class="decide">Promove, nunca filtra: famosa ocupa vaga sempre; sem veredito completa; funda por último. Considera 40 para entregar 20, porque o rodízio empurra a 2ª famosa de um artista para a cauda.</td>
+          <td class="quando">1ª visita (parcial); refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/fila.py">home/fila.py:_so_as_famosas</a><a href="../../src/hearqa_ai/home/fila.py">home/fila.py:_com_reserva</a><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:_quantas_famosas</a></td>
+          <td class="medido">decisoes-medidas §5.20 — entrada de 20 serve 7 famosas, de 40 serve 15; a reserva: festa junina 35 → 20 → 16 com 80 inéditas paradas</td>
+        </tr>
+        <tr id="caixa-Q4">
+          <td class="caixa"><span class="id">Q4</span><span class="ator a-app">app</span>Deu 20?</td>
+          <td class="decide">Faltando famosas e havendo cota, agenda colheita para a próxima visita — mas a fila de agora é preenchida igual.</td>
+          <td class="quando">refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/quem_completa.py">home/discovery/quem_completa.py:quem_completa</a></td>
+          <td class="medido">decisoes-medidas §5 — fila curta vinda do banco é aceitável; música desconhecida não é</td>
+        </tr>
+        <tr id="caixa-B5">
+          <td class="caixa"><span class="id">B5</span><span class="ator a-banco">banco</span>Banco · completa com os mesmos artistas, depois gênero vizinho</td>
+          <td class="decide">Se não deu 20: mais músicas dos mesmos artistas (o índice, zero cota); se ainda faltar, do gênero mais parecido; por último repete a mais antiga ouvida. Degrada pela similaridade, nunca encurta.</td>
+          <td class="quando">1ª visita (se o prazo deixar); refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_completa_do_indice</a><a href="../../src/hearqa_ai/home/radio.py">home/radio.py:_from_banked_neighbours</a><a href="../../src/hearqa_ai/home/ordenacao.py">home/ordenacao.py:_completa_repetindo</a></td>
+          <td class="medido">decisoes-medidas §5 — em jazz a lista tinha 8 e as fichas tinham 62 dos mesmos artistas</td>
+        </tr>
+        <tr id="caixa-B6">
+          <td class="caixa"><span class="id">B6</span><span class="ator a-banco">banco</span>Banco · guarda o resultado para o próximo pedido</td>
+          <td class="decide">Grava a lista do gênero: uma música por (artista, música), teto de 6 por artista, corte em 200 preservando artistas, e recusa a escrita que reduz a variedade da cena.</td>
+          <td class="quando">escrita no banco</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:save</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_uma_musica_por_artista</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_cap_por_artista</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_corta_preservando_artistas</a><a href="../../src/hearqa_ai/home/discovery/station_pool.py">home/discovery/station_pool.py:_mede_a_cena</a></td>
+          <td class="medido">decisoes-medidas §4 — 32 &#x27;artistas&#x27; por rótulo contra 16 reais, com 13 faixas onde o teto era 6; §4.9 — a lista não dizia de onde veio: 16 de 45 faixas de forró vieram de uma busca por Xangai; §4.13 — a escrita aceita artista novo: dois ausentes entraram na primeira tentativa e o pool foi de 34 a 39 faixas por 2 buscas; o que é raso é a distribuição, 19 de 24 artistas com uma faixa só</td>
+        </tr>
+        <tr id="caixa-Q5">
+          <td class="caixa"><span class="id">Q5</span><span class="ator a-app">app</span>A fila já tem 20?</td>
+          <td class="decide">O laço do cliente: até 6 rodadas; para quando a fila chega a 20 OU uma rodada não trouxe faixa nova.</td>
+          <td class="quando">—</td>
+          <td class="mono">—</td>
+          <td class="medido">um clique em sertanejo gastou três rodadas pagas relendo a mesma lista e terminou com 40 para um alvo de 20</td>
+        </tr>
+        <tr id="caixa-Z">
+          <td class="caixa"><span class="id">Z</span><span class="ator a-app">app</span>Fila completa: a pessoa ouve sem interrupção</td>
+          <td class="decide">A saída: se o prazo de 2,5s venceu, serve o parcial; tira o que já está na fila do cliente; corta em 20.</td>
+          <td class="quando">1ª visita; refil</td>
+          <td class="mono"><a href="../../src/hearqa_ai/home/queue_builder.py">home/queue_builder.py:queue_for</a><a href="../../src/hearqa_ai/home/router.py">home/router.py:radio</a></td>
+          <td class="medido">decisoes-medidas §5 — o endpoint do refil não corta; o corte vive em queue_for</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 style="margin-top:52px">Quanto o app gasta depende do que ele já tem</h2>
+  <p class="lede">
+    Quando a lista guardada não resolve, o app compara <b>as músicas que o
+    Last.fm nomeou</b> com <b>o que ele já tem no banco</b>. A diferença é o que
+    ele vai procurar no YouTube. Para 20 vagas a meta é ter 200 músicas daquele
+    gênero guardadas — ou todas as que o Last.fm consegue nomear, se forem menos.
+  </p>
+
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>do que o Last.fm<br><span style="font-weight:400;text-transform:none;letter-spacing:0">nomeou, o banco tem</span></th>
+          <th>buscas que ele faz<br><span style="font-weight:400;text-transform:none;letter-spacing:0">das 100/dia</span></th>
+          <th>canais que ele lista<br><span style="font-weight:400;text-transform:none;letter-spacing:0">dos 10.000/dia</span></th>
+          <th>a lógica</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>nenhuma delas</b></td>
+          <td class="num t-caro">4</td>
+          <td class="num t-barato">2</td>
+          <td>Sem nada guardado, gasta o teto. Sua regra: <em>"fica caro, gasta várias quotas, e está certo"</em>.</td>
+        </tr>
+        <tr>
+          <td><b>parte delas</b></td>
+          <td class="num t-caro">1–3</td>
+          <td class="num t-barato">2</td>
+          <td>Lista os canais primeiro (~44 músicas) e só procura o que ainda faltar. É a renovação incremental.</td>
+        </tr>
+        <tr>
+          <td><b>todas elas</b></td>
+          <td class="num t-barato">0</td>
+          <td class="num t-barato">1</td>
+          <td>Não gasta busca para achar o que já tem. Mas lista 1 canal: forró completo hoje não ajuda quem pedir samba amanhã.</td>
+        </tr>
+        <tr>
+          <td><b>acabou a cota do dia</b><br><span style="font-size:13px;color:var(--ink-faint)">as 100 buscas já foram</span></td>
+          <td class="num t-barato">0</td>
+          <td class="num t-barato">2</td>
+          <td>Usa só o que tem guardado, <b>sem limite de quantas</b> pode ler. O outro limite segue intacto: é o único dia em que ele não disputa com nada.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="nota">
+    <p class="nota-t">Faixas não bastam — tem que contar QUAIS faixas</p>
+    <p>
+      200 músicas obscuras e 200 músicas conhecidas davam <b>a mesma resposta</b>:
+      "já tenho tudo, não preciso procurar". O banco podia se declarar completo com
+      <b>zero músicas que alguém conhece</b>.
+    </p>
+    <p>
+      Então existe uma segunda conta, em paralelo: <b>quantas das conhecidas
+      faltam</b> — as que estão entre as 10 primeiras posições do catálogo do
+      próprio artista. E essa conta <b>não se resolve listando canais</b>,
+      porque listar canal aprofunda um artista que o app já tem; não traz o hit de
+      um artista ausente. Faltando 10 conhecidas, o app gasta busca mesmo com
+      estoque grande.
+    </p>
+  </div>
+
+  <div class="nota" style="margin-top:34px;border-left-color:var(--banco)">
+    <p class="nota-t">O app guarda música em DOIS lugares</p>
+    <p>
+      Os dois vivem no <b>mesmo banco de dados</b> — uma tabela só, com uma
+      coluna que diz de que tipo é cada linha. Hoje, sem a AWS, esse banco é um
+      arquivo SQLite na máquina; antes era DynamoDB. <b>Não é arquivo de música
+      baixada</b>: o que fica guardado são os dados — nome, artista, id do vídeo
+      no YouTube —, nunca o áudio.
+    </p>
+    <p>
+      <b>1. A lista do gênero.</b> O app <b>salva o resultado de cada pedido</b>.
+      A primeira pessoa que pediu forró pagou a busca; o que ela recebeu ficou
+      salvo como "a lista de forró", até 200 músicas. Da segunda pessoa em
+      diante, o app abre essa lista. Existe uma por gênero e é compartilhada
+      entre todos os usuários.
+    </p>
+    <p>
+      <b>2. A ficha de cada música.</b> Todas as músicas que o app já viu, de
+      qualquer gênero — uma ficha por música, com tudo que se sabe dela:
+      quantos ouvintes tem, o que a LLM já julgou, que posição ocupa no catálogo
+      do artista, quais vídeos dela já foram reprovados. Serve a <b>três</b>
+      coisas: <b>ordenar</b> a fila (a mais importante), <b>conferir</b> se o
+      app já tem a música antes de gastar busca, e <b>completar</b> quando a
+      fila sai curta.
+    </p>
+    <p>
+      Toda música que entra na lista também ganha ficha. O inverso não vale, e a
+      diferença é grande: medido em <code>jazz</code>, a lista tinha <b>8</b>
+      músicas enquanto as fichas tinham <b>62</b> dos mesmos artistas. É para
+      alcançar essas 54 que o app volta às fichas quando a fila sai curta.
+    </p>
+    <p>
+      Os sinais são o ponto. A lista guarda só o que <em>toca</em> — id,
+      título, duração. Quantos ouvintes a música tem, o que a LLM já julgou,
+      que posição ocupa no artista: isso vive na ficha. Sem essa leitura,
+      <b>a fila sai na ordem em que foi gravada</b> — e foi assim que uma
+      estação de cumbia serviu a mesma música em quatro gravações diferentes
+      (3, 54, 105 e 46 ouvintes) enquanto um clássico faltava.
+    </p>
+  </div>
+
+  <div class="nota" style="margin-top:48px">
+    <p class="nota-t">Como o app sabe se vale usar a resposta do Last.fm</p>
+    <p>
+      Não é olhando a resposta. O app manda à LLM <b>só o texto que a pessoa
+      digitou</b> e esconde dela os 12 nomes. A pergunta é: <em>isso é o nome de
+      um gênero, ou é alguém descrevendo música de fora dela?</em>
+    </p>
+    <p>
+      Para <b>"forró"</b> a resposta é "é nome", e os 12 do Last.fm servem. O
+      desvio existe para <em>outro</em> tipo de texto, e é mais fácil de ver com
+      um exemplo diferente:
+    </p>
+    <p>
+      <b>"forró", "fado", "piseiro", "classic rock"</b> são como as próprias
+      pessoas chamam aquela música.<br>
+      <b>"rock internacional", "melhores rocks", "música estrangeira"</b>
+      descrevem de fora. E aí está a pegadinha: quem escreve "rock
+      internacional" numa etiqueta do Last.fm é justamente quem <b>não</b> é
+      internacional. Medido numa conta brasileira:
+    </p>
+    <div class="exemplo">
+      pediu <b>rock internacional</b> → o Last.fm respondeu <b>Henrique de Oliveira</b><br>
+      pediu <b>rock britanico</b> &nbsp;&nbsp;&nbsp;&nbsp;→ o Last.fm respondeu <b>Mike Score</b><br><br>
+      a LLM, para os dois, responde <b>Beatles, Rolling Stones, Led Zeppelin</b>
+    </div>
+    <p>
+      <b>E esconder os nomes da LLM é o ponto.</b> A versão anterior mostrava a
+      lista e perguntava se ela respondia bem. Testada contra 34 gêneros
+      legítimos do mundo, <b>derrubou 9 — todos certos</b>: Alceu Valença no
+      frevo, Dona Onete no carimbó, João Gomes no piseiro. Ver a lista desloca a
+      pergunta para <em>"esses artistas são famosos?"</em>, e aí vira filtro de
+      idioma: artista brasileiro tem menos ouvinte no Last.fm que artista
+      americano, sempre.
+    </p>
+    <p>
+      Julgando só o texto: <b>1 erro em 34</b> gêneros. E quando a LLM não
+      responde, o app <b>usa a resposta do Last.fm</b> — uma LLM fora do ar não
+      pode transformar uma estação boa em nenhuma estação.
+    </p>
+  </div>
+
+  <div class="nota" style="margin-top:48px">
+    <p class="nota-t">Por que o app faz DUAS perguntas sobre músicas, e não uma</p>
+    <p>
+      <b>"Quais as músicas mais conhecidas deste artista?"</b> é sempre
+      <em>relativa a ele</em>. O topo de um artista pequeno pontua 100% de si
+      mesmo — então essa pergunta nunca diz se a música é conhecida <b>no
+      gênero</b>, só se é a melhor <em>dele</em>.
+    </p>
+    <p>
+      <b>"Quais as músicas mais tocadas de forró?"</b> compara dentro do gênero,
+      que é a pergunta do produto: <em>quem gosta de forró reconhece esta
+      música?</em>
+    </p>
+    <p>
+      A segunda existe porque a primeira não achava o cânone. Medido: das 100
+      músicas canônicas de cada gênero, o banco tinha <b>1 de enka</b>,
+      <b>3 de qawwali</b>, <b>1 de maracatu</b> e <b>15 de jazz</b>. Não era
+      lixo entrando — era que o app <b>nunca soube que essas músicas
+      existiam</b> para procurá-las.
+    </p>
+  </div>
+
+  <div class="nota" style="margin-top:48px">
+    <p class="nota-t">De onde saem 20 músicas se a busca só acha 4</p>
+    <p>
+      Da soma de duas fontes. Num caso em que o app não tem <b>nada</b> de forró — nem lista, nem fichas:
+    </p>
+    <div class="exemplo">
+      busca por nome &nbsp;&nbsp;&nbsp;4 músicas &nbsp;&nbsp;<span style="color:var(--gasta)">4 das 100 buscas do dia</span><br>
+      listar 2 canais &nbsp;~44 músicas &nbsp;<span style="color:var(--gratis)">4 do outro limite</span><br>
+      <span style="color:var(--ink-faint)">─────────────────────────────────────────</span><br>
+      <b>~48 músicas</b> guardadas, e <b>20</b> delas tocam
+    </div>
+    <p>
+      A busca por nome é <b>pontual</b>: ela acha a música conhecida que estava
+      faltando. Listar o canal é o que traz <b>volume</b>. As duas juntas
+      enchem a fila, e tudo que sobrou fica guardado — então quem pedir forró
+      amanhã já encontra a lista montada e <b>não gasta busca nenhuma</b>.
+    </p>
+    <p>
+      O YouTube devolve 25 vídeos por busca, mas eles são <b>25 candidatos para
+      a mesma música</b>: a oficial, a ao vivo, o cover, o karaokê, a aula. O
+      app fica com um. É por isso que ele procura pelo <b>nome da música</b>,
+      nunca pelo gênero: procurar "forró" custa o mesmo 1 e devolve livestream,
+      seleção de 2 horas e aula de sanfona — nenhuma música identificada.
+    </p>
+    <p>
+      Medido no canal da Marília Mendonça: a busca custou <b>4,00</b> por
+      música aproveitada, listar o canal dela custou <b>0,14</b> — <b>29 vezes
+      menos</b>.
+    </p>
+  </div>
+
+  <p class="apos-diag">
+    Abaixo, cada integração do fluxo: o que ela devolve, o que ela não sabe, e
+    quanto custa.
+  </p>
+
+  <div class="tabela-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>o app pergunta a</th>
+          <th>e recebe</th>
+          <th>o que esse serviço NÃO sabe responder</th>
+          <th>custo</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="svc">Last.fm<small>"quem toca forró?"</small></td>
+          <td><b>12 nomes de artista</b> — e ele responde <b>sempre</b>, para qualquer frase</td>
+          <td>se a pessoa <b>realmente é do gênero</b> (responde <b>Pabllo Vittar</b> para forró), e se a pessoa estava <b>pedindo música</b>: para "como fazer bolo" ele devolve nomes também</td>
+          <td class="custo-cel t-barato">grátis</td>
+        </tr>
+        <tr>
+          <td class="svc">Last.fm<small>"quais as músicas mais conhecidas deste artista?"</small></td>
+          <td>até <b>30 músicas</b>, da mais conhecida à menos</td>
+          <td>se o <b>artista</b> é conhecido — só ordena dentro dele, então o topo de um desconhecido parece ótimo. E <b>nunca diz "não sei"</b>: se o nome não for de artista, inventa</td>
+          <td class="custo-cel t-barato">grátis</td>
+        </tr>
+        <tr>
+          <td class="svc">Last.fm<small>"quais as músicas mais tocadas de forró?"</small></td>
+          <td>até <b>100 músicas</b> do gênero, comparadas <b>entre si</b></td>
+          <td>nada sobre o artista. É a pergunta que acha o cânone — sem ela o app tinha <b>1 de 100</b> músicas canônicas de enka</td>
+          <td class="custo-cel t-barato">grátis</td>
+        </tr>
+        <tr>
+          <td class="svc">Last.fm<small>"quantas pessoas ouviram esta música?"</small></td>
+          <td>um número de ouvintes. Serve só para jogar fora as de <b>zero</b></td>
+          <td>se a música é boa ou conhecida. O número varia <b>230 mil vezes</b> entre músicas que todo mundo canta</td>
+          <td class="custo-cel t-barato">grátis</td>
+        </tr>
+        <tr>
+          <td class="svc">LLM<small>"quem toca forró?"</small></td>
+          <td><b>12 nomes</b>, quando a resposta do Last.fm foi jogada fora — acontece em <b>metade das vezes</b></td>
+          <td>o que o app tem guardado. Ela não vê o banco, então pode citar artista que o app não acha no YouTube</td>
+          <td class="custo-cel t-barato">~1,5s</td>
+        </tr>
+        <tr>
+          <td class="svc">LLM<small>"quem canta aqui é o artista mesmo?"</small></td>
+          <td>sim ou não. O "não" empurra cover, karaokê e remix para o fim da fila</td>
+          <td><b>qual</b> música do artista é a famosa: ela aprova tanto o hit quanto a obscura. Medido: seis pares hit/obscura do mesmo artista, aprovou os doze</td>
+          <td class="custo-cel t-barato">grátis</td>
+        </tr>
+        <tr>
+          <td class="svc">LLM<small>"este vídeo é uma música?"</small></td>
+          <td>sim ou não. Tira aula de violão, podcast, transmissão ao vivo e vídeo de 45 minutos. Acertou <b>18 de 18</b> no teste</td>
+          <td>o gênero. Ela não distingue forró de funk — foi assim que alguém pediu forró e recebeu 5 funks</td>
+          <td class="custo-cel t-barato">~1,2s</td>
+        </tr>
+        <tr>
+          <td class="svc">YouTube<small>"onde está <i>esta</i> música?"<br>uma música por pergunta</small></td>
+          <td><b>25 vídeos</b> da <b>mesma</b> música — oficial, ao vivo, cover, karaokê. O app escolhe 1. Faz no máximo <b>4 perguntas</b> por pessoa</td>
+          <td>o que é música. Vem aula e karaokê junto — é por isso que a LLM confere depois</td>
+          <td class="custo-cel t-caro">1 de 100/dia</td>
+        </tr>
+        <tr>
+          <td class="svc">YouTube<small>"o que tem no canal deste artista?"</small></td>
+          <td>a lista de vídeos do canal: o app pede <b>30</b> e aproveita <b>~22</b>. São <b>2 canais</b> por vez, ~44 músicas</td>
+          <td>nada sobre artista que o app ainda não conhece. Só serve para <b>ter mais</b> de quem já está no banco</td>
+          <td class="custo-cel t-barato">2 de 10.000/dia</td>
+        </tr>
+        <tr>
+          <td class="svc">Jamendo<small>"tem alguma música livre disso?"</small></td>
+          <td>MP3 que toca direto, sem depender do YouTube. <b>600 mil músicas</b> de uso livre</td>
+          <td>música comercial. Responde bem a "piano" ou "lofi" e <b>nada</b> a nome de artista famoso — Luiz Gonzaga não está lá</td>
+          <td class="custo-cel t-barato">grátis</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="nota">
+    <p class="nota-t">Nenhum serviço sabe dizer sozinho se a música é famosa</p>
+    <p>
+      Repare na coluna do meio: ninguém responde a pergunta inteira. Para saber
+      se uma música é famosa, o app precisa juntar <b>duas respostas</b>:
+    </p>
+    <p>
+      <b>1. "As pessoas conhecem esta música?"</b> — a LLM responde, mas ela
+      aprova qualquer música de artista conhecido, inclusive a obscura.<br>
+      <b>2. "Esta é das principais do artista, ou do fundo do catálogo?"</b> — a
+      posição no Last.fm responde, mas ela não sabe se o artista é conhecido:
+      a música nº 1 de um desconhecido fica em primeiro lugar igual.
+    </p>
+    <p>
+      Juntando as duas, sobra o que interessa. <b>Separadas, cada uma erra</b> —
+      e o número de ouvintes não responde nenhuma das duas.
+    </p>
+  </div>
+
+  <hr style="margin-top:56px">
+
+  <section>
+    <h2>Por que a busca é o gargalo de tudo</h2>
+    <p class="lede">
+      É o que explica todas as decisões estranhas do app.
+    </p>
+    <p>
+      O YouTube dá ao app <b>dois limites diários separados</b>, e gastar um não
+      consome o outro. Um é minúsculo, o outro é enorme:
+    </p>
+
+    <div class="bolsos" style="margin-top:22px">
+      <div class="bolso b1">
+        <p class="bolso-n">100</p>
+        <p class="bolso-u">buscas por nome de música</p>
+        <p>
+          <b>Por projeto do Google</b> — todos os usuários somados, não cada um. É
+          o que descobre faixa nova. Esgotado, a música para para todo mundo até
+          a meia-noite do Pacífico. <b>Não se compra mais por nenhum preço</b>: o
+          único caminho é uma auditoria de compliance.
+        </p>
+      </div>
+      <div class="bolso b2">
+        <p class="bolso-n">10.000</p>
+        <p class="bolso-u">unidades para listar canal</p>
+        <p>
+          Limite <b>separado</b>, que a busca nunca consome. Serve para pegar o
+          catálogo de um artista que o app já conhece: <b>30 vídeos por canal</b>,
+          ~22 aproveitados. Listar 2 canais custa <b>4</b> destas 10.000.
+        </p>
+      </div>
+    </div>
+
+    <div class="nota">
+      <p class="nota-t">A consequência disso é toda a estratégia</p>
+      <p>
+        Por música aproveitada, listar canal custa <b>0,04</b> e buscar por nome
+        custa <b>4,00</b> — 100× mais. Então o app <b>sempre</b> lista canais
+        primeiro e só busca o que isso não alcança.
+      </p>
+      <p>
+        É também por isso que o app nunca enche nada por antecipação:
+        escolher o que encher é escolher a dedo, e o mundo tem milhões de
+        coisas que alguém pode querer ouvir. As listas e as fichas crescem
+        quando as pessoas usam o app, nunca antes.
+      </p>
+    </div>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>Por que a lista guarda 200 para servir 20</h2>
+
+    <div class="nota">
+      <p class="nota-t">De onde vêm as 200</p>
+      <p>
+        Para <b>entregar 20</b>, a lista precisa de ~<b>200</b>. O
+        número 10 não foi escolhido, foi medido — cada etapa come uma parte:
+        o sorteio precisa de 3× mais músicas do que entrega, o histórico de 30
+        dias tira metade (2×), a LLM e as sem nenhum ouvinte tiram mais um tanto
+        (1,3×) e as duplicadas mais um pouco (1,2×). Multiplicando: <b>9,4</b>
+        músicas guardadas para cada uma que toca.
+      </p>
+      <p>
+        <b>E as 200 são o teto, não uma meta fixa.</b> Medido com samba: o Last.fm
+        só consegue nomear <b>117 músicas</b> de samba. Com a meta fixa em 200, o
+        app achava que faltavam <b>83</b> mesmo tendo todas as 117 — e gastava busca
+        para sempre procurando música que ninguém sabe nomear. Hoje a meta
+        é o menor dos dois: 200, ou quantas o Last.fm nomeou.
+      </p>
+    </div>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>"Famosa" é a música, nunca o artista</h2>
+    <p class="lede">
+      O ponto mais fácil de errar no produto inteiro.
+    </p>
+    <p>
+      O maior sucesso de um desconhecido <b>não é famoso</b>. A 10ª música do
+      Queen também não. Então a métrica não pode ser o artista — tem que ser a
+      faixa.
+    </p>
+    <p>
+      E não pode medir por número de ouvintes, por mais tentador que pareça.
+      Medido de verdade:
+    </p>
+    <div class="exemplo">
+      Billie Jean <b>3.451.087</b> ouvintes<br>
+      Asa Branca &nbsp;&nbsp;<b>109.162</b> ouvintes<br>
+      Evidências &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>1.709</b> ouvintes<br>
+      Funiculì &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>15</b> ouvintes
+    </div>
+    <p>
+      <b>Todas as quatro são canônicas.</b> Variam 230 mil vezes. Qualquer corte
+      por ouvintes não separa boa de ruim — separa <b>inglês de não-inglês</b>,
+      e apagaria o forró, o fado e o qawwali inteiros.
+    </p>
+    <p>
+      Então o app mede <b>posição no catálogo do próprio artista</b>, nunca
+      contagem: <em>"está entre as 10 primeiras dele?"</em> — a mesma pergunta em
+      qualquer mercado. Bob Marley com <b>1,4 milhão</b> de ouvintes e Cartola
+      com <b>6.166</b> marcam <b>os dois 1.00</b> na posição 0.
+    </p>
+    <div class="nota">
+      <p class="nota-t">E "não sei" nunca conta como "não é famosa"</p>
+      <p>
+        Há duas situações diferentes, e tratá-las igual já custou caro.
+        <b>"O Last.fm não sabe nada deste artista"</b> é diferente de <b>"ele
+        sabe, e esta música é a 26ª dele"</b>. A primeira coloca a música no
+        <b>meio</b> da fila; só a segunda manda para o fim.
+      </p>
+      <p>
+        Quando as duas eram tratadas igual, acontecia o absurdo: uma música que
+        o Last.fm classifica em 26º lugar ficava <b>atrás</b> de uma que ele nem
+        conhece. Ou seja, <em>ter informação</em> deixava a música em pior
+        situação que <em>não ter nenhuma</em> — e isso apaga justamente forró,
+        fado e qawwali, que o Last.fm mal cataloga.
+      </p>
+    </div>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>Quando a fila sai ruim, onde olhar</h2>
+    <p class="lede">
+      Cada jeito de a fila sair errada aponta para uma caixa diferente do fluxo
+      — e os consertos são opostos, então vale identificar antes de mexer. O
+      rastro (<code>hea-estacao "semente"</code>) diz em qual caixa cada música
+      entrou ou caiu; esta lista diz o que cada caixa costuma deixar passar.
+    </p>
+
+    <div class="sint">
+      <div class="sintoma">
+        <p class="sintoma-q">A primeira música veio ruim numa cena que já tem lista guardada: a lista está ruim — defeito de ESCRITA (B6), não desta leitura.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-R"><b>R</b> · Banco · lê a lista guardada e manda tocar o que tiver</a> &nbsp;·&nbsp; quem faz: banco</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Veio música de outro gênero: o Last.fm associa Pabllo Vittar a forró — responde quem ele acha parecido, não quem é do gênero.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-L1"><b>L1</b> · Last.fm · pede quem toca o gênero → 12 artistas</a> &nbsp;·&nbsp; quem faz: Last.fm</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Veio com música que ninguém conhece: o banco tem só a cauda do catálogo daqueles artistas; a conta de conhecidas faltando não comprou busca. Não é ordenação.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-Q3"><b>Q3</b> · Faltam músicas?</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Nada toca numa cena nova: a cota do dia acabou — a busca devolve vazio em silêncio.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-Y2"><b>Y2</b> · YouTube · busca pelo nome só o que faltou (caro: 1 de 100 por dia · no máx. 4)</a> &nbsp;·&nbsp; quem faz: YouTube</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Música de outra língua com palavra parecida na fila: Nicki Minaj / Shanghai num pedido de Xangai.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-Y3"><b>Y3</b> · Tira quem não é do artista pedido (Xangai pediu, Shanghai veio)</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">A mesma música várias vezes com &#x27;artistas&#x27; diferentes (o nome do canal ficou como artista, e o dedupe acha que são atos diferentes); ou o nome da MÚSICA gravado como artista (Pequenina).</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-LB"><b>LB</b> · Last.fm · quem canta esta gravação? (só troca o nome se o catálogo confirmar)</a> &nbsp;·&nbsp; quem faz: Last.fm</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Fila na ordem em que foi gravada; a mesma música em quatro gravações diferentes enquanto um clássico faltava (cumbia).</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-B4"><b>B4</b> · Banco · lê de cada música: ouvintes, posição no artista, julgamentos</a> &nbsp;·&nbsp; quem faz: banco</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">As famosas do gênero existem no banco e não vêm à frente.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-B7"><b>B7</b> · Banco · busca as músicas FAMOSAS deste gênero que já estão guardadas, e põe na frente</a> &nbsp;·&nbsp; quem faz: banco</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Tocou de novo o que acabou de tocar.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-F1a"><b>F1a</b> · Tira o que a pessoa já ouviu</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">A mesma música duas vezes na fila.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-F1b"><b>F1b</b> · Tira as repetidas</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Tocou faixa que já tinha sido reprovada.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-F1c"><b>F1c</b> · Tira as já reprovadas</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Faixa boa sumiu da fila sem motivo visível: tem tabela do artista e 0 ouvintes.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-F1d"><b>F1d</b> · Tira faixa com tabela de fama e zero ouvintes (não está no desenho)</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Aula de guitarra, podcast, live ou mix de 2 horas na fila.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-N4"><b>N4</b> · LLM · é música mesmo? (tira aula, podcast, live)</a> &nbsp;·&nbsp; quem faz: LLM</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Cover, karaokê ou banda tributo no topo da fila.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-N5"><b>N5</b> · LLM · canta o artista mesmo? (cover e karaokê vão para o fim)</a> &nbsp;·&nbsp; quem faz: LLM</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Veio tudo do mesmo artista (não alternou); ou veio igual aos dois últimos cliques (o sorteio não tem de onde escolher — entradas iguais a saídas no sorteio é alarme).</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-O1"><b>O1</b> · Ordena por fama, sorteia entre parecidas, alterna os artistas</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">As famosas estão no banco e não tocam.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-O2"><b>O2</b> · Escolhe as 20 entre 40 candidatos (as famosas pegam vaga primeiro)</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Veio curta — 5 músicas em vez de 20: a lista desse gênero tem pouca música, ou a LLM reprovou o lote todo. São consertos OPOSTOS — confira qual antes de mexer.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-Q4"><b>Q4</b> · Deu 20?</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Um artista domina a lista guardada; o cânone foi cortado em 200; a lista não cresce (a guarda de variedade recusou a escrita).</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-B6"><b>B6</b> · Banco · guarda o resultado para o próximo pedido</a> &nbsp;·&nbsp; quem faz: banco</p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">Fila com mais de 20, ou tocou a que já estava tocando: o corte ou o exclude falharam.</p>
+        <p class="sintoma-a">→ caixa <a href="#caixa-Z"><b>Z</b> · Fila completa: a pessoa ouve sem interrupção</a> &nbsp;·&nbsp; quem faz: app</p>
+      </div>
+    </div>
+
+    <div class="nota">
+      <p class="nota-t">A distinção que mais custou caro</p>
+      <p>
+        <b>Guardar</b> na lista vale para todos os usuários e é permanente.
+        <b>Montar a fila</b> vale só para esta visita. Se as músicas conhecidas
+        estão na lista mas não chegam na fila, o problema é na montagem;
+        se nem estão lá, é no guardar. Três correções já foram
+        <b>desfeitas</b> por mexerem na montagem quando o defeito era no guardar.
+      </p>
+    </div>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>Quando 20 não saem, e está certo</h2>
+    <p>
+      A regra é <em>"as 20 precisam sempre ser retornadas, o mais similar
+      possível"</em> — e a última parte é a chave: degrada-se pela
+      <b>similaridade</b>, nunca pelo comprimento. Faltando forró, completa com
+      o <b>gênero mais parecido</b>, e essas músicas passam pelos <b>mesmos</b>
+      filtros — inclusive o da LLM que julga se alguém conhece.
+    </p>
+    <p>Mas há quatro casos em que a fila sai curta de propósito:</p>
+    <div class="sint" style="margin-top:18px">
+      <div class="sintoma">
+        <p class="sintoma-q">Há busca disponível e faltam conhecidas</p>
+        <p class="sintoma-a">
+          Entrega menos de 20 e vai listar canais para a próxima vez. Fila curta é
+          melhor que fila cheia de música que ninguém conhece.
+        </p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">A música tem zero ouvintes</p>
+        <p class="sintoma-a">
+          Sai, mesmo deixando a fila curta.
+        </p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">A LLM reprovou todas as músicas do lote</p>
+        <p class="sintoma-a">
+          Joga o lote fora inteiro. Isto foi um bug real: alguém pediu forró e
+          recebeu 5 músicas de funk porque, com todas reprovadas, "rebaixar
+          todas" era o mesmo que não rebaixar nenhuma. Depois do conserto:
+          <b>20 músicas, zero funk</b> — e a fila subiu de 5 para 20, porque o
+          lixo estava ocupando as vagas.
+        </p>
+      </div>
+      <div class="sintoma">
+        <p class="sintoma-q">A cena inteira tem pouca música no mundo</p>
+        <p class="sintoma-a">
+          A etiqueta <code>canzone napoletana</code> tem <b>14 faixas</b> no
+          Last.fm inteiro; "música pra dormir" tem <b>2 tocáveis</b> para 200
+          procuradas. Aí o app completa com o gênero mais parecido — e se nem
+          isso tiver, entrega menos.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>
+      Esta página é gerada de <code>docs/mapa/caixas.csv</code> (uma linha por
+      caixa) e <code>docs/mapa/fluxo.mmd</code> (o desenho) por
+      <code>scripts/gera_mapa.py</code>. Onde ela diz "medido", é a anotação que
+      justifica aquele valor estar no código; o registro completo está em
+      <code>docs/decisoes-medidas.md</code>.
+    </p>
+  </footer>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  // `securityLevel: 'loose'` e' o que permite os `click` do diagrama levarem
+  // a linha da caixa na tabela; em 'strict' o mermaid ignora-os em silencio.
+  mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', flowchart: { useMaxWidth: false } });
+</script>
+</body>
+</html>

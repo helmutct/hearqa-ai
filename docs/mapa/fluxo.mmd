@@ -1,0 +1,66 @@
+%%{init: {"theme":"base","themeVariables":{"background":"#FFFFFF","primaryColor":"#FFFFFF","primaryTextColor":"#17191C","primaryBorderColor":"#C9C4B8","lineColor":"#8A8578","secondaryColor":"#F7F6F3","tertiaryColor":"#F7F6F3","fontSize":"15px","edgeLabelBackground":"#FFFFFF"},"flowchart":{"nodeSpacing":40,"rankSpacing":42,"padding":12,"useMaxWidth":false,"htmlLabels":true,"curve":"basis"}}}%%
+flowchart TD
+    A(["Pessoa pede música — ex.: forró"]) --> Q1{"É a 1ª música, <br/>ou as outras 19?"}
+
+    Q1 -->|"a 1ª — tem de começar já"| R[("<b>Banco</b> · lê a lista guardada <br/>e manda tocar o que tiver")]
+    Q1 -->|"as outras 19 — a música <br/>já está tocando"| Q2{"Pediu um gênero <br/>ou um artista?"}
+
+    Q2 -->|"artista"| LA["<b>Last.fm</b> · pede as músicas <br/>mais conhecidas do artista"]
+    Q2 -->|"gênero"| N1["<b>LLM</b> · confere o nome do gênero <br/>rock classico → classic rock"]
+
+    N1 --> L1["<b>Last.fm</b> · pede quem toca o gênero <br/>→ 12 artistas"]
+    L1 --> N2{"<b>LLM</b> · o texto digitado <br/>é nome de gênero?"}
+    N2 -->|"não"| N3["<b>LLM</b> · nomeia os 12 artistas <br/>no lugar do Last.fm"]
+    N2 -->|"sim"| L2
+    N3 --> L2["<b>Last.fm</b> · pede as músicas conhecidas <br/>do gênero e de cada um dos 12"]
+
+    L2 --> B1
+    LA --> B1
+    B1[("<b>Banco</b> · quais dessas músicas <br/>já estão guardadas?")]
+    B1 --> Q3{"Faltam <br/>músicas?"}
+
+    Q3 -->|"não"| B4
+    Q3 -->|"sim"| Y1["<b>YouTube</b> · lista o canal de 2 artistas <br/>barato: 2 de 10.000 por dia"]
+    Y1 --> Y2["<b>YouTube</b> · busca pelo nome só o que faltou <br/>caro: 1 de 100 por dia · no máx. 4"]
+    Y2 --> Y3["Tira quem não é do artista pedido <br/>Xangai pediu, Shanghai veio"]
+    Y3 --> LB["<b>Last.fm</b> · quem canta esta gravação? <br/>só troca o nome se o catálogo confirmar"]
+    LB --> B3[("<b>Banco</b> · guarda tudo <br/>que achou")]
+    B3 --> B4
+
+    R -->|"a música começa a tocar; o app volta <br/>aqui para buscar as outras 19"| Q1
+    B4[("<b>Banco</b> · lê de cada música: ouvintes, <br/>posição no artista, julgamentos")]
+    B4 --> B7[("<b>Banco</b> · busca as músicas FAMOSAS deste <br/>gênero que já estão guardadas, e põe na frente")]
+    B7 --> F1["Tira o que a pessoa já ouviu, <br/>as repetidas e as já reprovadas"]
+    F1 --> N4["<b>LLM</b> · é música mesmo? <br/>tira aula, podcast, live"]
+    N4 --> N5["<b>LLM</b> · canta o artista mesmo? <br/>cover e karaokê vão para o fim"]
+    N5 --> Q6{"As músicas que respondem o pedido <br/>já enchem as 20 vagas?"}
+    Q6 -->|"enchem — o resto do catálogo <br/>nem entra no sorteio"| O1
+    Q6 -->|"não enchem — o catálogo <br/>completa por trás delas"| O1
+    O1["Ordena por fama, sorteia entre <br/>parecidas, alterna os artistas"]
+    O1 --> O2["Escolhe as 20 entre 40 candidatos <br/>as famosas pegam vaga primeiro"]
+    O2 --> Q4{"Deu 20?"}
+
+    Q4 -->|"não"| B5[("<b>Banco</b> · completa com os mesmos <br/>artistas, depois gênero vizinho")]
+    Q4 -->|"sim"| B6
+    B5 --> B6[("<b>Banco</b> · guarda o resultado <br/>para o próximo pedido")]
+    B6 --> Q5{"A fila já <br/>tem 20?"}
+    Q5 -->|"não, e a última rodada <br/>trouxe faixa nova"| Q1
+    Q5 -->|"sim — ou a rodada <br/>não trouxe nada"| Z(["Fila completa: a pessoa <br/>ouve sem interrupção"])
+
+    classDef inicio fill:#17191C,stroke:#17191C,color:#FFFFFF,font-weight:bold
+    classDef lastfm fill:#E9F2EF,stroke:#2E7D6B,stroke-width:2px,color:#17191C
+    classDef llm fill:#EFEAF6,stroke:#6B4FA8,stroke-width:2px,color:#17191C
+    classDef yt fill:#FBF1E4,stroke:#C97A1E,stroke-width:2px,color:#17191C
+    classDef caro fill:#FBEEEA,stroke:#C8462E,stroke-width:3px,color:#17191C
+    classDef banco fill:#FAF2E2,stroke:#B5842A,stroke-width:2px,color:#17191C
+    classDef app fill:#FFFFFF,stroke:#C9C4B8,stroke-width:1.5px,color:#17191C
+    classDef decisao fill:#F7F6F3,stroke:#8A8578,stroke-width:2px,color:#17191C
+
+    class A,Z inicio
+    class L1,L2,LA,LB lastfm
+    class N1,N2,N3,N4,N5 llm
+    class Y1 yt
+    class Y2 caro
+    class R,B1,B3,B4,B5,B6,B7 banco
+    class F1,O1,O2,Y3 app
+    class Q1,Q2,Q3,Q4,Q5,Q6 decisao

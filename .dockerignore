@@ -1,0 +1,35 @@
+# Keep the Docker build context small + reproducible.
+# The Dockerfile downloads the ONNX model itself inside the builder stage —
+# we don't want a host-side `models/` directory smuggled in either.
+
+# Local venv + caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Local env files
+.env
+.env.local
+
+# Pre-downloaded models — Dockerfile fetches its own copy
+models/
+
+# Editor + OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Deploy artifacts
+.aws-lambda-tmp/
+
+# Tests + scripts not needed in the image (download script IS needed and is
+# explicitly COPYed in the Dockerfile, so do NOT exclude scripts/)
+tests/
