@@ -179,7 +179,23 @@ async def send_to_tv(
     seen: list[str] | None = None,
     state: list[dict] | None = None,
 ) -> bool:
-    """Send one command into the user's control room. True if it was delivered.
+    """Send one command into a MÚSICA room. True if it was delivered.
+
+    ⚠️ O NOME MENTE, e vale saber antes de ler o corpo: apesar de `send_to_tv`,
+    esta função fala com a sala do app de MÚSICA (`music_room_id`, chaveada no
+    e-mail). Quem fala com uma televisão pareada é `send_to_paired_tv`, 400
+    linhas abaixo. O nome é histórico — quando ele foi escrito só havia uma
+    sala — e renomear hoje toca os call sites e os testes, então fica com este
+    aviso em vez de uma renomeação às pressas.
+
+    ⚠️ E HOJE NINGUÉM OUVE. O receptor do app de música
+    (`hearqa-music/src/lib/tvReceiver.ts`) foi apagado junto com o login antigo:
+    o id da sala saía do e-mail da conta, então sem conta o socket nunca abria.
+    `tests/alexa/test_tv.py::test_the_MUSIC_vocabulary_has_no_receiver_left`
+    prende esse fato. O caminho não mente por isso — `delivered` volta False e
+    `assistant.py` diagnostica com `music_presence` antes de responder —, mas
+    enquanto não houver receptor, "toque X" pela Alexa não vai tocar no app de
+    música.
 
     NEVER RAISES. A television that is switched off is the normal case, not an
     error — the Echo should say "I could not reach your TV", which needs a

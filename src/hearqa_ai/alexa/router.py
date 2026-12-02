@@ -1236,43 +1236,40 @@ async def _play_directly(
 
 
 async def _resolve_user(access_token: str | None) -> tuple[str | None, str | None]:
-    """The HearQA `sub` AND `email` behind an Alexa account-linking token.
+    """O `sub` E o `email` por trás do token de vínculo de conta da Alexa.
 
-    Both, because they do different jobs: `sub` keys every per-user partition,
-    while `email` is what pins the TV control room (`alexa/tv.py`). Returning
-    only the sub would leave TV commands unroutable.
+    Os dois, porque fazem trabalhos diferentes: o `sub` chaveia toda partição
+    por usuário, e o `email` é o que fixa a sala de controle
+    (`alexa/tv.py`). Devolver só o sub deixaria o comando sem rota.
 
-    The token is an access token issued through the same OAuth2 flow the
-    apps use — Login with Amazon is NOT required, verified against the live
-    hosted UI (`/oauth2/authorize` 302s, `/oauth2/token` exists).
+    ⚠️ O VÍNCULO DE CONTA NÃO TEM PROVEDOR HOJE, e isso precisa ser dito.
 
-    TWO THINGS MAKE AN ALEXA TOKEN DIFFERENT FROM A PORTAL ONE, and both were
-    rejecting a perfectly good link. Measured live on 2026-08-18: the founder
-    completed account linking, the turn arrived `linked: true`, and the skill
-    still answered as if nobody was signed in.
+    Até 2026-12 o token vinha do Cognito: a Amazon trocava o código OAuth nos
+    servidores dela, usando um app client separado COM SEGREDO — o quarto,
+    diferente do client do portal, que é deliberadamente sem segredo. Por isso
+    este era o único lugar que passava uma audiência extra ao `validate_jwt`,
+    e o único que resolvia o e-mail antes de validar (um token de ACESSO do
+    Cognito não carrega `email`, e o portão de manutenção recusa sem ele —
+    medido ao vivo em 18/08: conta liberada, turno vinculado, e o portão
+    recusando com `user_email: <no-email>`).
 
-    1. IT COMES FROM A DIFFERENT APP CLIENT. Amazon exchanges the OAuth code on
-       its own servers, so linking needs a client with a SECRET — a fourth one,
-       separate from the deliberately secret-less portal client. `validate_jwt`
-       is audience-locked to the portal, so an Alexa token failed the
-       `client_id` check and looked identical to no token at all. It is passed
-       as an explicit extra audience here, and ONLY here.
+    O Cognito foi removido com a AWS. O login virou local, de um usuário
+    (`auth_bff/router.py`), e **não há fluxo OAuth que a Amazon possa chamar
+    para emitir um token** — então, na prática, o vínculo de conta não se
+    completa mais e todo turno chega anônimo.
 
-    2. IT IS AN ACCESS TOKEN, SO IT CARRIES NO `email`. That is not a detail,
-       and it bites TWICE:
+    O que isto NÃO quebrou: a skill responde anonimamente por construção (ver
+    `answer_alexa_ask`), que é o caminho que um Echo sem vínculo sempre teve.
+    O que se perde é o personalizado — memória, biblioteca, comandar a TV.
 
-         * email is what pins the music room (`music_room_id`), so a sub with
-           no email identifies the user and still reaches no device; and
-         * `validate_jwt` enforces the PRE-LAUNCH ALLOWLIST on the token's own
-           email, and `_maintenance_allowed` returns False for a missing one.
+    Para religar seria preciso expor um endpoint de autorização OAuth no
+    motor (`/v1/auth/google/*` já é o molde: PKCE, troca no servidor) e
+    apontar o "Account Linking" da skill para ele. Está em
+    `docs/TODO-depois-do-java.md`.
 
-       Medido ao vivo em 2026-08-18, quando o login era externo: a conta
-       estava liberada, o turno chegou vinculado, e o portão recusou —
-       `user_email: <no-email>` — porque o endereço estava a uma chamada HTTP
-       de distância e ninguém a fazia. Era preciso buscá-lo ANTES de validar.
-
-       Com o login local (2026-12) o problema desaparece por construção: todo
-       token que emitimos carrega `email`, então não há passo a esquecer.
+    A função fica como está de propósito: valida o token se houver um, e
+    devolve `(None, None)` se não — que é exatamente o comportamento correto
+    enquanto não há emissor.
     """
     if not access_token:
         return None, None

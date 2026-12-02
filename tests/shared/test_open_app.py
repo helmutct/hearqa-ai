@@ -83,7 +83,7 @@ class TestTheOfferItself:
         """The portal and karaoke do not parse `/search?q=`. Appending it would
         produce a link that silently ignores the query — the user lands on a
         home screen wondering what happened."""
-        for app in ("adi", "tv_remote"):
+        for app in ("adi",):
             out = await execute_open_app({"app": app, "query": "something"})
             assert "?q=" not in out["action"]["url"], f"{app} cannot read a query"
 
@@ -107,12 +107,20 @@ class TestTheRegistryMatchesTheProduct:
         leads nowhere useful."""
         assert "karaoke" not in APPS
 
-    def test_controlling_a_tv_is_a_DIFFERENT_destination_from_watching(self) -> None:
-        """`tv` opens the TV app on the device in front of you; `tv_remote`
-        opens the phone surface that DRIVES a paired television. Collapsing
-        them sends "put Dune on the TV" to a page that plays it here instead."""
+    def test_o_controle_remoto_de_IPTV_nao_e_mais_um_destino(self) -> None:
+        """⚠️ ESTE TESTE AFIRMAVA O CONTRÁRIO, e estava certo até 2026-12.
+
+        Havia dois destinos: `tv` (assistir no aparelho à frente) e
+        `tv_remote` (o telefone DIRIGINDO uma TV pareada). O segundo saiu com
+        `/portal/remote/` e o `features/tv/` do site — era o controle de IPTV.
+
+        Mantê-lo no registro mandaria quem perguntasse "põe X na TV" para uma
+        página que não existe, e a Alexa diria o endereço em voz alta."""
         assert APPS["tv"]["url"].startswith("https://tv.hearqa.com")
-        assert "/portal/remote" in APPS["tv_remote"]["url"]
+        assert "tv_remote" not in APPS, (
+            "o destino voltou — se o controle remoto voltou de verdade, este "
+            "teste volta a prender a URL dele; se não, é um link quebrado"
+        )
 
 
 class TestTheAppRegistry:
@@ -130,7 +138,6 @@ class TestTheAppRegistry:
         assert APPS["tv"].get("search")
         assert APPS["music"].get("search")
         assert not APPS["adi"].get("search")
-        assert not APPS["tv_remote"].get("search")
 
 
 class TestTheToolResultIsAFactNotAnInstruction:

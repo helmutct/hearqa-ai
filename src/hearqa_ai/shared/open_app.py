@@ -42,14 +42,9 @@ APPS: dict[str, dict[str, str]] = {
         "label": "HearQA Music",
         "for": "songs, artists, albums, radio stations",
     },
-    "tv_remote": {
-        "url": "https://hearqa.com/portal/remote/",
-        "label": "the TV remote",
-        "for": (
-            "CONTROLLING a paired television by voice or text from the phone — "
-            "searching their IPTV and playing it on the TV, pausing, seeking"
-        ),
-    },
+    # O alvo `tv_remote` saiu em 2026-12 junto com `/portal/remote/` e o
+    # `features/tv/` do site: era o controle de IPTV pelo telefone. Mantê-lo
+    # aqui mandaria quem perguntasse à Alexa para uma página que não existe.
     "adi": {
         "url": "https://hearqa.com/portal/",
         "label": "Adi",
@@ -67,10 +62,8 @@ OPEN_APP_TOOL: dict[str, Any] = {
         "app belongs to HearQA Music. Say briefly what you found and that it "
         "plays over there — the user chooses whether to go. Never claim to be "
         "playing something this app cannot play.\n"
-        "TV vs TV REMOTE: pick 'tv' when they want to WATCH on the device in "
-        "front of them; pick 'tv_remote' when they want to CONTROL a television "
-        "from this phone — 'put X on the TV', 'pause the TV', 'what can I watch "
-        "on my TV'."
+        "Pick 'tv' when they want to WATCH — on the device in front of them "
+        "or on their television."
     ),
     "input_schema": {
         "type": "object",
