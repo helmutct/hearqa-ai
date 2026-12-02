@@ -70,7 +70,7 @@ class CognitoClaims:
     importam este tipo; renomear é um commit à parte.
 
     `sub` é a identidade por trás da partição de dados do usuário (chats,
-    biblioteca, memória, fontes de IPTV). `raw_sub` é o que veio no token,
+    biblioteca, memória, preferências). `raw_sub` é o que veio no token,
     guardado para diagnóstico.
     """
 
@@ -102,11 +102,22 @@ def _maintenance_allowed(email: str | None) -> bool:
     return bool(configurado) and email.strip().lower() == configurado
 
 
-# Canonical resource-permission keys — keep these string values identical to
-# hearqa.api.model.Permission on the Java side (persisted as plain strings in
-# the same DynamoDB item, so both languages must agree on the literals).
+# Canonical resource-permission keys.
+#
+# Os valores eram um contrato com `hearqa.api.model.Permission` do backend Java,
+# persistidos como string numa linha do DynamoDB. O Java saiu em 2026-12 e com
+# ele a persistência: hoje nada grava uma lista de permissões — `has_permission`
+# compara e-mail com `AUTH_EMAIL`, e `/v1/users/access-status` devolve uma lista
+# fixa. Então o literal só precisa bater com o cliente que o lê
+# (`hearqa-website/src/features/auth/usePermissions.ts`).
+#
+# ⚠️ `LIVE_TV` se chamava `IPTV` e valia `"iptv"`. O IPTV saiu em 2026-12, mas a
+# permissão NÃO ficou órfã: ela guarda `/v1/home/news` e `/v1/home/live`, que
+# hoje servem canais 24/7 GRATUITOS do YouTube (`home/providers/live_channels`),
+# e os kinds `live_tv`/`sports` em `_KIND_PERMISSION`. O nome mudou para o que
+# ela gate de fato; o valor `"live_tv"` casa com o `MediaKind` do mesmo nome.
 class Permission:
-    IPTV = "iptv"
+    LIVE_TV = "live_tv"
     MUSIC = "music"
     VIDEO = "video"
     ADVANCED = "advanced"
@@ -121,8 +132,8 @@ def has_permission(email: str | None, permission: str) -> bool:
 
     Hoje há UMA conta, a de `AUTH_EMAIL`, e ela tem tudo. A função fica —
     `home/router.py` decide por ela quais trilhas oferecer, e a assinatura é
-    o lugar certo para um gate futuro (uma preferência de "esconder IPTV",
-    por exemplo). O que ela NÃO volta a ser é um gate por pagamento.
+    o lugar certo para um gate futuro (uma preferência de "esconder TV ao
+    vivo", por exemplo). O que ela NÃO volta a ser é um gate por pagamento.
     """
     if not email:
         return False
@@ -136,9 +147,9 @@ def require_permission(permission: str):
     """FastAPI dependency factory that gates a route (or an entire router)
     on a resource permission. Usage:
 
-        router = APIRouter(
-            prefix="/v1/iptv",
-            dependencies=[Depends(require_permission(Permission.IPTV))],
+        @router.get(
+            "/live",
+            dependencies=[Depends(require_permission(Permission.LIVE_TV))],
         )
 
     Runs its own JWT validation (same as `get_user_sub`) since it needs the

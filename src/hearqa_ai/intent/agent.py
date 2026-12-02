@@ -66,6 +66,10 @@ _MEDIA_PATTERNS: list[tuple[MediaIntent, re.Pattern[str]]] = [
         r"news (channel|update))\b",
         re.IGNORECASE,
     )),
+    # ⚠️ `iptv` e `m3u8` SÃO VOCABULÁRIO DO USUÁRIO, não referência a código.
+    # O módulo de IPTV saiu em 2026-12; quem digita "iptv" continua querendo TV
+    # ao vivo, e hoje a resposta é o catálogo curado de canais gratuitos. Tirar
+    # a palavra do regex não apaga o pedido — só deixa de entendê-lo.
     ("tv", re.compile(
         r"\b(watch (live )?tv|tv show|tv series|live (tv |television )?(stream|broadcast)|"
         r"m3u8|iptv|hbo|netflix series)\b",

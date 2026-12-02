@@ -19,10 +19,11 @@ preference.** They must not trade off against each other — that trade-off
 resolving the wrong way is the entire defect. Gate on relevance first, then
 let the existing quality score rank whatever survives.
 
-The policy mirrors ``iptv/tune.py``, which already does this correctly in
-this codebase: *"one clear winner when the top score is > 0.85 AND ahead of
-the runner-up by > 0.10; otherwise surface candidates."* Absolute floor AND
-relative margin, on a bounded scale.
+The policy is the one a channel-tuner in this codebase already got right
+before this module existed: *"one clear winner when the top score is > 0.85
+AND ahead of the runner-up by > 0.10; otherwise surface candidates."*
+Absolute floor AND relative margin, on a bounded scale — a margin alone
+crowns a winner in a pool where everything is wrong.
 """
 
 from __future__ import annotations

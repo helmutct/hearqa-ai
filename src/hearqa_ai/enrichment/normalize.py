@@ -11,13 +11,13 @@ from __future__ import annotations
 import re
 from difflib import SequenceMatcher
 
-# Junk tokens common in IPTV/VOD names — quality, codecs, language, source tags.
+# Junk tokens common in VOD provider names — quality, codecs, language, source tags.
 _QUALITY_RE = re.compile(
     r"\b(4k|uhd|fhd|hd|sd|2160p?|1080p?|720p?|480p?|h\.?265|hevc|h\.?264|x265|x264|"
     # bare codec numbers (mangled "H 264"/"HDL 264") — never a real title, unlike
     # small sequel numbers/years which stay (264/265 are 3-digit, not year-shaped)
     r"264|265|"
-    # source / rip / codec tags (common on IPTV VOD names — dedup variants of one work)
+    # source / rip / codec tags (common on provider VOD names — dedup variants of one work)
     r"hdtv|hdrip|web-?rip|webrip|hdcam|hd-?ts|cam-?rip|dvdscr|dvdscreener|xvid|divx|"
     r"remux|aac|ac-?3|dts|hdl|hq|"
     r"hdr|10bit|web-?dl|bluray|blu-?ray|bdrip|dvdrip|dual|dublado|legendado|leg|dub|nacional|"

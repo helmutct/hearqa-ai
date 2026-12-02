@@ -1,9 +1,9 @@
 """Send someone to the app that actually does the thing they asked for.
 
-MUSIC IS MUSIC. IPTV IS IPTV. They are two products with two experiences, and
-the fact that both speak to the same assistant does not merge them. A music app
-asked for a film should not play the film — the best it can honestly do is say
-where that lives and offer to take you there.
+MUSIC IS MUSIC. THE TV IS THE TV. They are two products with two experiences,
+and the fact that both speak to the same assistant does not merge them. A music
+app asked for a film should not play the film — the best it can honestly do is
+say where that lives and offer to take you there.
 
 This is the handoff, and it already existed in one direction: the portal's
 ambient voice calls `openMusicApp()` the moment an ask turns out to be music
@@ -34,7 +34,11 @@ APPS: dict[str, dict[str, str]] = {
         "url": "https://tv.hearqa.com",
         "search": "https://tv.hearqa.com/search",
         "label": "HearQA TV",
-        "for": "live TV channels, films and series from the user's own IPTV provider",
+        # ⚠️ ISTO É PROMPT, não comentário: é o que o modelo lê para decidir o
+        # destino. Dizia "films and series from the user's own IPTV provider" —
+        # essas fontes saíram em 2026-12, e prometer um catálogo que não existe
+        # manda o usuário para uma tela vazia.
+        "for": "live TV channels, video on the big screen, and the karaoke stage",
     },
     "music": {
         "url": "https://music.hearqa.com",
@@ -43,7 +47,7 @@ APPS: dict[str, dict[str, str]] = {
         "for": "songs, artists, albums, radio stations",
     },
     # O alvo `tv_remote` saiu em 2026-12 junto com `/portal/remote/` e o
-    # `features/tv/` do site: era o controle de IPTV pelo telefone. Mantê-lo
+    # `features/tv/` do site: era o controle da TV pelo telefone. Mantê-lo
     # aqui mandaria quem perguntasse à Alexa para uma página que não existe.
     "adi": {
         "url": "https://hearqa.com/portal/",

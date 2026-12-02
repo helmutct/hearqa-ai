@@ -26,10 +26,8 @@ from hearqa_ai.embed.router import router as embed_router
 from hearqa_ai.enrichment.router import catalog_router
 from hearqa_ai.enrichment.router import router as enrich_router
 from hearqa_ai.home.router import router as home_router
-from hearqa_ai.home.stream_proxy import router as stream_proxy_router
 from hearqa_ai.intent.router import router as intent_router
 from hearqa_ai.intent_classify.router import router as intent_classify_router
-from hearqa_ai.iptv.router import router as iptv_router
 from hearqa_ai.library.router import router as library_router
 from hearqa_ai.live_ai.router import router as live_ai_router
 from hearqa_ai.live_ai.topic_classify import router as topic_classify_router
@@ -210,11 +208,12 @@ register_exception_handlers(app)
 
 # Gzip para respostas JSON/texto COMPLETAS — nunca para streaming.
 #
-# A lista de canais de uma fonte IPTV real (2.207 canais) viajava sem
-# compressão: 1.742 KB, ~700 ms de transferência. Com gzip: 278 KB (−84%).
+# A medição que pagou este middleware (2026, numa lista de 2.207 canais que já
+# não existe): 1.742 KB e ~700 ms de transferência sem compressão, 278 KB com
+# gzip — −84%. O que sobrou é o que continua grande: catálogo, playlist, busca.
 #
-# ⚠️ NÃO DÁ PARA LIGAR NO CLOUDFRONT: `ai-service/main.tf` mantém
-# `compress = false` de propósito, porque a mesma distribuição serve o SSE do
+# ⚠️ NÃO DAVA PARA LIGAR NO CDN: a distribuição mantinha `compress = false` de
+# propósito, porque a MESMA distribuição serve o SSE do
 # live-AI e gzip no CDN quebra o flush por chunk. E o `GZipMiddleware` do
 # Starlette tem o mesmo problema — comprime streaming igual. Daí o middleware
 # próprio, que decide pelo `content-type`. Ver `shared/compression.py`.
@@ -295,8 +294,6 @@ app.include_router(tts_router)
 app.include_router(home_router)
 app.include_router(voice_router)
 app.include_router(alexa_router)
-app.include_router(stream_proxy_router)
-app.include_router(iptv_router)
 app.include_router(music_router)
 app.include_router(mylist_router)
 app.include_router(tv_router)

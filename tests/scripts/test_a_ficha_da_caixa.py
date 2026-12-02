@@ -89,8 +89,9 @@ class TestOsChamadoresSaoContados:
         porque `json.load` quase não é usado nesta base. Eu testava um perigo
         que não existia aqui.
 
-        `get` existe 2.130 vezes em 11 pastas (`iptv` 726, `enrichment` 250,
-        `discovery` 232…). Se a ficha casasse por nome nu em todo arquivo,
+        `get` existia 2.130 vezes em 11 pastas (`enrichment` 250, `discovery`
+        232, e 726 numa pasta que saiu em 2026-12). Se a ficha casasse por nome
+        nu em todo arquivo,
         uma função chamada `get` teria o repositório inteiro como
         "dependente" — e o alcance impresso viraria ruído, que é pior que
         nenhum alcance: ele parece informação.

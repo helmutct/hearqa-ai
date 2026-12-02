@@ -1,7 +1,8 @@
 """Global cache for the LLM "play X" extraction — keyed by FOLDED utterance so
 accent/case/punctuation variants collapse to one row, shared across ALL users
-(the parse is language-of-request, not per-user). Mirrors iptv/cache.py's
-genre-cache pattern: point-read before the LLM, write after, best-effort. A given
+(the parse is language-of-request, not per-user). Same pattern as the genre
+cache this codebase already had: point-read before the LLM, write after,
+best-effort. A given
 phrasing costs one Nova-Micro call ever; every repeat is a $0 DDB hit."""
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import hashlib
 import json
 import time
 
-from hearqa_ai.iptv.charset import fold_text
+from hearqa_ai.shared.texto import fold_text
 from hearqa_ai.logging_config import get_logger
 from hearqa_ai.shared.dynamodb import get_item, put_item
 

@@ -600,7 +600,7 @@ class LocalResource:
     chama `await _resource()` e usa `batch_get_item` DIRETO no recurso, sem
     passar por `_table()`. Remendar só `_table()` deixaria `get_items` tentando
     falar com a AWS — e ele é usado pelos caches de veredito (oEmbed, saúde de
-    IPTV), que falham abertos. O sintoma seria lentidão e cache frio, nunca um
+    stream), que falham abertos. O sintoma seria lentidão e cache frio, nunca um
     erro.
     """
 

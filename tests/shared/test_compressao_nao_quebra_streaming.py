@@ -1,16 +1,21 @@
-"""Comprimir a lista de canais sem quebrar o SSE.
+"""Comprimir JSON grande sem quebrar o SSE.
 
 O CUSTO QUE ISTO ATACA, medido contra produção
 ==============================================
-A lista de uma fonte IPTV real (2.207 canais) viaja sem compressão nenhuma::
+Uma lista de 2.207 itens — a maior resposta JSON do serviço na época, de uma
+superfície que saiu em 2026-12 — viajava sem compressão nenhuma::
 
     sem compressão   1.742 KB
     com gzip -6        278 KB   (−84%)
 
+A superfície medida saiu; a propriedade não era dela. Catálogo, playlist e
+busca continuam gerando JSON grande, e o SSE continua não podendo ser
+comprimido — é isso que estes testes prendem.
+
 ⚠️ E O CAMINHO ÓBVIO ESTÁ FECHADO, DUAS VEZES:
 
-  * `compress = true` no CloudFront quebraria o SSE do live-AI — a mesma
-    distribuição serve os dois, e o comentário do Terraform diz isso.
+  * `compress = true` no CDN quebraria o SSE do live-AI — a mesma
+    distribuição servia os dois, e o comentário do Terraform dizia isso.
   * `GZipMiddleware` do Starlette comprime streaming também: lido o fonte,
     `apply_compression` recebe `more_body` e age igual.
 

@@ -344,7 +344,7 @@ def _playable_tracks(envelopes: list, query: str = "") -> list[PartyTrack]:
     yt: list[PartyTrack] = []
     direct: list[PartyTrack] = []
     for env in envelopes:
-        # Anything else (hls, iptv, a bare id with no source) is not something
+        # Anything else (hls, dash, a bare id with no source) is not something
         # the stage can render — queueing it would put an unplayable card in
         # front of a room full of people waiting to sing.
         if env.adapter == "youtube":

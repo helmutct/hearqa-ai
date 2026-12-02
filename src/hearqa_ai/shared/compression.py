@@ -2,30 +2,33 @@
 
 O QUE ISTO CONSERTA, medido contra produção
 ===========================================
-A lista de canais de uma fonte IPTV real (2.207 canais) viaja **sem
-compressão nenhuma**::
+Uma lista de 2.207 itens — a maior resposta JSON do serviço na época, de uma
+superfície que já não existe — viajava **sem compressão nenhuma**::
 
     sem compressão   1.742 KB   ~700 ms de transferência
     com gzip -6        278 KB   −84%
 
-O fundador relatou "o app de IPTV é muito lento, especialmente na página
-inicial". Essa transferência é uma das duas metades do custo; a outra era o
-aperto de mão pago por conexão nova, consertado em `shared/dynamodb.py` (que
-já resolvia isso para o resto do serviço) e no cliente KMS de
-`iptv/creds_store.py`. Medido: ~1.947 ms → 720 ms de trabalho no servidor,
-mais esta transferência de 1.742 KB → 278 KB.
+O fundador relatou "o app é muito lento, especialmente na página inicial".
+Essa transferência era uma das duas metades do custo; a outra era o aperto de
+mão pago por conexão nova, consertado em `shared/dynamodb.py` (que já resolvia
+isso para o resto do serviço). Medido: ~1.947 ms → 720 ms de trabalho no
+servidor, mais esta transferência de 1.742 KB → 278 KB.
 
-⚠️ E NÃO DAVA PARA LIGAR NO CLOUDFRONT. `ai-service/main.tf` tem
-``compress = false`` **de propósito**, e o comentário ao lado diz por quê:
-o SSE do live-AI é entregue por esta mesma distribuição, e gzip no CDN quebra
+A superfície medida saiu; o middleware FICA, porque a propriedade que ele
+garante não era dela: catálogo, playlist e busca continuam gerando JSON grande,
+e o SSE continua não podendo ser comprimido.
+
+⚠️ E NÃO DAVA PARA LIGAR NO CDN. A distribuição mantinha
+``compress = false`` **de propósito**, e o comentário ao lado dizia por quê:
+o SSE do live-AI era entregue por essa mesma distribuição, e gzip no CDN quebra
 o flush por chunk — o navegador receberia todos os tokens de uma vez em vez de
 progressivamente, que é exatamente o que a Function URL em ``RESPONSE_STREAM``
 existe para evitar.
 
 ⚠️ E O `GZipMiddleware` DO STARLETTE TAMBÉM NÃO SERVE. Lido o fonte dele:
 ``apply_compression`` recebe ``more_body`` e comprime respostas de streaming
-igualmente. Instalá-lo teria quebrado o live-AI, a TTS do Polly e o relay de
-stream — três superfícies que hoje funcionam.
+igualmente. Instalá-lo teria quebrado o live-AI e a TTS — e, na época, também
+o relay de stream, que saiu em 2026-12. As que sobraram funcionam.
 
 A DECISÃO É PELO CONTENT-TYPE, NÃO POR UMA LISTA DE ROTAS
 =========================================================
@@ -143,7 +146,7 @@ class GzipJsonMiddleware:
             # verde; removidas AS DUAS, ela falha. São a mesma pergunta feita
             # em dois momentos (no cabeçalho e no corpo), e comprimir um
             # streaming é o defeito mais caro deste arquivo: quebraria o
-            # live-AI, a TTS e o relay de stream de uma vez.
+            # live-AI e a TTS de uma vez.
             if message.get("more_body"):
                 comprimir = False
 

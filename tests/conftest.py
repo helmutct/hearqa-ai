@@ -27,7 +27,7 @@ async def _close_dynamodb_resource() -> AsyncIterator[None]:
     async test its own event loop, so a resource bound to the previous loop
     is abandoned rather than closed, and its finaliser raises "Unclosed
     client session". pytest escalates that into whichever test runs NEXT,
-    which is how iptv tests failed for a leak they did not cause.
+    which is how a test could fail for a leak it did not cause.
 
     Async on purpose, despite that meaning sync TestClient tests skip it.
     I tried a sync version that spun up its own event loop to close the
@@ -40,16 +40,12 @@ async def _close_dynamodb_resource() -> AsyncIterator[None]:
     surfaces somewhere else — nobody would remember to opt in.
     """
     yield
-    from hearqa_ai.iptv.creds_store import close_kms
     from hearqa_ai.shared.dynamodb import close_resource
 
+    # Havia um segundo cliente a fechar aqui — um KMS que decifrava a senha do
+    # provedor de vídeo. Saiu em 2026-12. A propriedade que este fixture garante
+    # é a mesma: nenhum teste herda de outro uma sessão pendurada.
     await close_resource()
-    # O cliente KMS de `creds_store` é compartilhado pelo mesmo motivo e vaza do
-    # mesmo jeito: `get_creds` decifra a senha em toda requisição de canais, e
-    # abrir uma conexão KMS por chamada custava ~230 ms (medido). Fechar aqui
-    # mantém a propriedade que este fixture existe para garantir — nenhum teste
-    # herda a sessão pendurada de outro.
-    await close_kms()
 
 
 @pytest.fixture(autouse=True)
@@ -283,10 +279,6 @@ def _no_live_model(monkeypatch: pytest.MonkeyPatch) -> None:
         "hearqa_ai.home.conjunto._agent",
         "hearqa_ai.home.station_plan._agent",
         "hearqa_ai.intent.llm_extractor._agent",
-        "hearqa_ai.iptv.chan_desc._agent",
-        "hearqa_ai.iptv.epg_llm_match._agent",
-        "hearqa_ai.iptv.genre._agent",
-        "hearqa_ai.iptv.recommend._agent",
         "hearqa_ai.party.for_you._agent",
         "hearqa_ai.shared.artist_of_upload._agent",
         "hearqa_ai.shared.cena_do_artista._agente",
@@ -333,7 +325,6 @@ def _no_live_http(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatc
                                                  `monkeypatch.setattr(httpx.AsyncClient,
                                                  "post", fake_post)` — a requisição
                                                  estava stubada, faltava só o cliente
-        tests/iptv/test_tune.py              1   stuba `_probe_alive`; a sonda nem roda
 
     Construir um cliente NÃO abre soquete. O pecado é ENVIAR, e é por isso que a
     costura é o transporte — `AsyncHTTPTransport.handle_async_request` e

@@ -8,7 +8,7 @@ they could not share capabilities:
     AUDIO   music app -> /v1/voice/understand -> Gemini
             structured intent, SIX transport verbs, NO tools
     TEXT    website   -> /v1/chats            -> Claude on Bedrock
-            14 tools (media, IPTV, documents), NO audio input
+            the full tool loop (media, documents), NO audio input
 
 Claude on Bedrock cannot accept audio; Gemini had no tool loop wired. That fork
 is why asking the music app "what does my contract say?" falls through to

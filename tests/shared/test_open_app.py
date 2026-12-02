@@ -1,4 +1,4 @@
-"""Music is music. IPTV is IPTV. The handoff between them.
+"""Music is music. The TV is the TV. The handoff between them.
 
 THE DEFECT THIS FIXES, and it was mine. The first version of the music app's
 voice registry included `find_vod`, `whats_on_now` and `watch_game` — all three
@@ -107,12 +107,12 @@ class TestTheRegistryMatchesTheProduct:
         leads nowhere useful."""
         assert "karaoke" not in APPS
 
-    def test_o_controle_remoto_de_IPTV_nao_e_mais_um_destino(self) -> None:
+    def test_o_controle_remoto_da_tv_nao_e_mais_um_destino(self) -> None:
         """⚠️ ESTE TESTE AFIRMAVA O CONTRÁRIO, e estava certo até 2026-12.
 
         Havia dois destinos: `tv` (assistir no aparelho à frente) e
         `tv_remote` (o telefone DIRIGINDO uma TV pareada). O segundo saiu com
-        `/portal/remote/` e o `features/tv/` do site — era o controle de IPTV.
+        `/portal/remote/` e o `features/tv/` do site.
 
         Mantê-lo no registro mandaria quem perguntasse "põe X na TV" para uma
         página que não existe, e a Alexa diria o endereço em voz alta."""

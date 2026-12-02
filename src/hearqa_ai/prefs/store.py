@@ -78,7 +78,7 @@ async def get_content_prefs(user_id: str) -> dict:
         # per-device localStorage toggle).
         "showAdult": bool(row.get("showAdult")),
         # Cultural "home" — where the user's MUSIC is from, distinct from `country`
-        # (geo/market, locale-derived, used for IPTV region). Drives the regional
+        # (geo/market, locale-derived). Drives the regional
         # rails + cold-start; user-set so a Brazilian in Spain stays Brazilian.
         "homeCountry": home_country,
         # The markets this user browses music from. A LIST because a person can

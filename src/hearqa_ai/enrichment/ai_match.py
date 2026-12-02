@@ -2,7 +2,8 @@
 
 When a messy title defeats the cheap path (release groups, transliteration,
 weird punctuation), ONE Nova-Micro call extracts a clean {title, year} to retry
-the TMDB search. Mirrors `iptv/epg_llm_match.py` + `chats/titler.py`: cheapest
+the TMDB search. Same shape as `chats/titler.py` (and as the EPG matcher this
+codebase had before 2026-12): cheapest
 model, temperature 0, structured output, best-effort. Platform budget, NOT user
 quota (it's a shared, globally-cached enrichment task — not a chat turn). The
 CALLER gates it (only on low deterministic confidence) and the GLOBAL cache means
@@ -29,7 +30,7 @@ log = get_logger(__name__)
 # title that doesn't exist. One cheap Nova-Micro call, globally cached.
 
 _JUDGE_PROMPT = """\
-You match a messy IPTV/VOD provider title to the correct entry from a SHORTLIST of
+You match a messy VOD provider title to the correct entry from a SHORTLIST of
 TMDB candidates. The provider title may be in another language (e.g. Portuguese
 "O Poderoso Chefão" = "The Godfather"), carry a subtitle/tagline, a sequel number,
 or quality/audio tags (LEG, DUB, 1080p).

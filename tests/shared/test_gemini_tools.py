@@ -19,12 +19,9 @@ from __future__ import annotations
 import pytest
 
 from hearqa_ai.home.chat_tools import (
-    FIND_VOD_TOOL,
     PLAY_MEDIA_TOOL,
     RECOMMEND_MEDIA_TOOL,
     RECOMMEND_SIMILAR_TOOL,
-    WATCH_GAME_TOOL,
-    WHATS_ON_NOW_TOOL,
     WHERE_TO_WATCH_TOOL,
 )
 from hearqa_ai.shared.gemini_tools import (
@@ -41,9 +38,6 @@ REAL_TOOLS = [
     RECOMMEND_MEDIA_TOOL,
     RECOMMEND_SIMILAR_TOOL,
     WHERE_TO_WATCH_TOOL,
-    WHATS_ON_NOW_TOOL,
-    WATCH_GAME_TOOL,
-    FIND_VOD_TOOL,
 ]
 
 

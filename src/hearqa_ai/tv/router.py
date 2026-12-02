@@ -9,8 +9,8 @@ RFC 8628-style device authorization grant:
   3. TV  → POST /v1/tv/pair/poll {device_code} → {pending} … then a minted bearer
 
 The minted bearer (``iss="hearqa-tv"``) is verified in ``shared/auth.py`` and
-carries the approving user's sub+email, so the TV reaches /v1/iptv/* + /v1/home/*
-AS that user — account-synced sources just work. pair/start + pair/poll +
+carries the approving user's sub+email, so the TV reaches /v1/home/*
+AS that user. pair/start + pair/poll +
 token/refresh are intentionally UNAUTHENTICATED (the TV has no token yet); the
 maintenance gate bites at pair/approve (the phone's JWT chokepoint).
 """
@@ -155,10 +155,10 @@ async def pair_start(locale: str | None = None, app: str | None = None) -> PairS
     an unrecognised prefix is a 404 on a static export.
 
     ⚠️ `app` DISTINGUE OS DOIS APPS QUE COMPARTILHAM ESTE ENDPOINT. O de TV
-    (IPTV) e o de karaoke pediam o mesmo código e recebiam o mesmo
+    (`hearqa-tv`) e o de karaoke pediam o mesmo código e recebiam o mesmo
     `verification_uri` — e a página `/portal/link-tv/`, escrita em 05/08 para o
     karaoke, redireciona para `/portal/karaoke/` ao aprovar. Relatado:
-    *"escaneei o QR do app de iptv, loguei, e me levou pra tela inicial do app
+    *"escaneei o QR do app de TV, loguei, e me levou pra tela inicial do app
     de karaoke"*.
 
     Vai como query na URL do QR (não só no registro) porque a página precisa

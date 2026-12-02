@@ -1,6 +1,6 @@
 """hearqa-ai — o motor do HearQA.
 
-Descoberta e ranking de música, intent, live-AI, IPTV, karaokê, chats, RAG,
+Descoberta e ranking de música, intent, live-AI, karaokê, chats, RAG,
 memória e o login. Roda local: o banco é um arquivo SQLite
 (`HEARQA_LOCAL_STORE`).
 

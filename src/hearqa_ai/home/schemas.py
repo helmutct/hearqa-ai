@@ -15,7 +15,7 @@ MediaKind = Literal[
 ]
 AdapterKind = Literal[
     "hls", "dash", "direct", "youtube", "spotify-embed", "soundcloud",
-    "vimeo", "twitch", "iptv-channel",
+    "vimeo", "twitch",
 ]
 
 

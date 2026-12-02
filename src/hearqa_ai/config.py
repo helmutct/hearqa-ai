@@ -398,48 +398,12 @@ class Settings(BaseSettings):
     # fails startup rather than serving these routes open.
     service_token: str = Field(default="")
 
-    # Shared secret guarding the internal scheduled-refresh endpoint
-    # (POST /v1/iptv/internal/refresh-due). Only the scheduler (a warm-Lambda
-    # poller / EventBridge) knows it; normal CloudFront-edge users do not, so this
-    # restricts the sweep to the cron. Empty = disabled (local/dev). Set in prod.
-    iptv_internal_token: str = Field(default="")
-
-    # Home stream proxy (live-TV reliability). Relays IPTV channels through
-    # `/v1/home/stream` — upgraded to https, CORS-enabled, header-injected,
-    # with HLS manifests rewritten so every segment/key flows back through the
-    # proxy too — so streams that are http, CORS-broken, or carry mixed-content
-    # internals still play in the secure PWA. `ai_public_base_url` is the stable
-    # public origin used to build absolute proxied segment URLs.
-    #
-    # MUST STAY ACTIVE — never disable. The whole live-TV / IPTV experience
-    # depends on it: most free streams fail direct playback on mixed-content or
-    # CORS, so without the proxy they look "offline" even when the stream is up.
-    # (Confirming the licensing posture with a lawyer is a follow-up TASK for the
-    # founder — it is NOT a blocker and NOT a legal issue; do not gate this on it.)
-    # Cost note: segment bytes flow through the Lambda — monitor egress (a task).
-    stream_proxy_enabled: bool = Field(default=True)
-    ai_public_base_url: str = Field(default="https://ai.hearqa.com")
-
-    # Cost optimization (2026-07): CloudFront's Data-Transfer-Out ($0.085/GB) is
-    # the dominant line item for the browser PWA — EVERY live-TV segment relays
-    # through it (CORS/mixed-content forces a full byte relay for most free-IPTV
-    # sources, see stream_proxy.py's module docstring). A bunny.net Pull Zone
-    # (stream.hearqa.com) in front of this SAME ai.hearqa.com origin serves the
-    # viewer-facing bytes at ~$0.01/GB instead — ~8x cheaper, zero backend code
-    # changes needed since Bunny is just another HTTPS client of the existing,
-    # already-secured CloudFront endpoint. Empty (default) = unchanged behaviour,
-    # proxied URLs still point at ai_public_base_url. Set once the Terraform
-    # bunny_api_key var is populated and the Pull Zone/DNS are live.
-    stream_public_base_url: str = Field(default="")
-
-
     # Signing key (HS256) for HearQA-minted TV device-flow bearer tokens. A Smart
-    # TV has no keyboard for the Cognito hosted-UI OAuth flow, so the user's phone
+    # TV has no keyboard for a hosted-UI OAuth flow, so the user's phone
     # approves a short device code and the backend mints a bearer signed with this
     # key (verified in shared/auth.py via the `hearqa-tv` issuer branch). The TV
-    # then calls /v1/iptv/* + /v1/home/play AS the approving user (account-synced
-    # sources just work). Empty disables TV tokens (pair/poll refuses to mint). Set
-    # via TV_SIGNING_KEY (terraform random_password → Lambda env), rotated like the
+    # then calls /v1/home/* AS the approving user. Empty disables TV tokens
+    # (pair/poll refuses to mint). Set via TV_SIGNING_KEY, rotated like the
     # CloudFront origin secret.
     tv_signing_key: str = Field(default="")
 
@@ -452,14 +416,6 @@ class Settings(BaseSettings):
     # these tokens at the edge. Empty disables parties entirely (start/join
     # return "not available yet").
     party_signing_key: str = Field(default="")
-
-    # KMS CMK id/arn used to encrypt Xtream provider passwords at the app layer
-    # (defense in depth over DynamoDB at-rest encryption). The Lambda role holds
-    # a kms:Encrypt/Decrypt grant on this key (terraform). Empty disables Xtream
-    # login: `creds_store` refuses to persist a plaintext password and the
-    # connect endpoint returns a clean "not available yet" error. Set via the
-    # `XTREAM_KMS_KEY_ID` env var.
-    xtream_kms_key_id: str = Field(default="")
 
     # Cloudflare Turnstile secret key — verifies anti-bot challenge
     # tokens from anonymous typed-Adi callers per the conversion

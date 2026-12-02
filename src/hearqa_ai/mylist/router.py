@@ -25,8 +25,9 @@ router = APIRouter(prefix="/v1/mylist", tags=["mylist"])
 
 async def _ensure_enriched(user_sub: str, item_id: str, req: AddMyListRequest) -> None:
     """Backgrounded on add: make sure the GLOBAL enrichment (poster + facets) exists for
-    this title so the read-time join has data — the hourly enrich-due sweep only covers
-    owned IPTV catalogs, never My List. ``skip_embed`` = TMDB-only (fast + free; the
+    this title so the read-time join has data. NOTHING ELSE WILL DO IT — the hourly
+    enrich-due sweep never covered My List, and it is gone entirely since 2026-12, so
+    this add is the only chance the row gets. ``skip_embed`` = TMDB-only (fast + free; the
     'More like this' embed backfills lazily). For a row saved WITHOUT a tmdb_id, attach the
     resolved id so it becomes join-able. Best-effort; never affects the add response."""
     # LOGGED, because this runs off the response path and was previously

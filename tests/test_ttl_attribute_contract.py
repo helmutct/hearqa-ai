@@ -7,7 +7,7 @@ DynamoDB evicts on exactly ONE attribute, named in the table definition:
 
     ttl { attribute_name = "ttl" }
 
-`iptv/cache.py` wrote `ttlSeconds` instead, under this comment:
+A cache module wrote `ttlSeconds` instead, under this comment:
 
     # DynamoDB TTL auto-evicts when ttlSeconds passes.
 

@@ -44,8 +44,8 @@ ranking change can change which candidates are shown, and a stale model pick
 over a changed candidate list would be worse than a re-ask.
 
 The model NEVER invents: it picks an index from the list it was given, and
-anything outside that range is discarded. Same ground-truth validation the
-IPTV channel matcher uses.
+anything outside that range is discarded — the same ground-truth validation
+the channel matcher in this codebase used before this module existed.
 """
 
 from __future__ import annotations

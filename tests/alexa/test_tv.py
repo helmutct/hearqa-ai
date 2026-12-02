@@ -10,16 +10,8 @@ JavaScript, not by re-deriving them here with the same code under test.
 from __future__ import annotations
 
 import asyncio
-import pathlib
-import re
 
 import pytest
-
-
-def _read_repo(relative: str) -> str:
-    """A sibling repo's source, read from the monorepo root."""
-    root = pathlib.Path(__file__).resolve().parents[3]
-    return (root / relative).read_text(encoding="utf-8")
 
 from hearqa_ai.alexa import tv as mod
 from hearqa_ai.alexa.tv import fnv1a, music_room_id, send_to_tv
@@ -100,28 +92,25 @@ class TestItRefusesToPretendItSent:
             "voltar a prender `_MUSIC_VERBS` contra o `switch` dele"
         )
 
-    def test_the_TV_vocabulary_matches_tvControl_ts(self) -> None:
-        """Same pin against `hearqa-tv`'s `TvControlMsg` union.
+    def test_the_IPTV_vocabulary_is_GONE_rather_than_merged(self) -> None:
+        """HOUVE DUAS SALAS, E DOIS VOCABULÁRIOS QUE NÃO SE TROCAVAM.
 
-        The two apps share only pause/resume/stop/seek. Sending a music verb
-        into the TV room is an error at NEITHER end — the relay is an opaque
-        pipe and the receiver ignores unknown actions — so the command simply
-        disappears. This test is what makes that impossible.
+        `hearqa-tv` ouvia em `tvctl-<deviceId>` e despachava
+        play_channel / play_envelope / channel; os dois só compartilhavam
+        pause/resume/stop/seek. Mandar um verbo de música para a sala da TV não
+        era erro em ponta nenhuma — o relay é um tubo opaco e o receptor ignora
+        o que não despacha — então o comando desaparecia reportando sucesso.
+
+        O app de TV saiu com o IPTV em 2026-12, e com ele `send_to_paired_tv`.
+        O que este teste guarda é que a saída foi uma REMOÇÃO e não uma fusão:
+        um verbo de IPTV de volta em `_MUSIC_VERBS` seria enviado ao receptor
+        de música, que o ignoraria em silêncio — exatamente o modo de falha
+        que a separação existia para impedir.
         """
-        src = _read_repo("hearqa-tv/src/lib/tvControl.ts")
-        start = src.index("export type TvControlMsg =")
-        body = src[start : start + re.search(r";\s*\n", src[start:]).end()]
-        declared = set(re.findall(r"action:\s*'([a-z_]+)'", body))
-        assert len(declared) >= 5, "precondition: the union parsed"
-        assert mod._TV_VERBS == declared
-
-    def test_the_two_vocabularies_are_NOT_interchangeable(self) -> None:
-        """Guards the assumption the routing rests on. If these ever became
-        equal, `control_tv`'s music-then-TV fallback would send skip commands
-        into the TV room, and the split would be pointless complexity."""
-        assert mod._MUSIC_VERBS != mod._TV_VERBS
-        assert "next" not in mod._TV_VERBS, "a skip must not leak into the TV room"
-        assert "play_channel" not in mod._MUSIC_VERBS
+        assert not (mod._MUSIC_VERBS & {"play_channel", "play_envelope", "channel"}), (
+            "verbo de IPTV no vocabulário de música — ele seria enviado para um "
+            "receptor que não o despacha, e o comando sumiria como sucesso"
+        )
 
     @pytest.mark.asyncio
     async def test_a_token_without_a_SUB_is_never_minted(self, monkeypatch) -> None:
@@ -233,147 +222,6 @@ class TestTheEnvelopeTheReceiverExpects:
         monkeypatch.setattr(mod, "_deliver", _capture)
         await send_to_tv(sub="s", email="a@b.com", action="next")
         assert seen["payload"] == {"type": "control", "action": "next"}
-
-
-class TestChoosingWhichTelevision:
-    """Alexa has no screen, so unlike the phone remote — which lists the user's
-    TVs and lets them tap one — the backend must choose."""
-
-    @pytest.mark.asyncio
-    async def test_an_OFFLINE_tv_is_not_chosen(self, monkeypatch) -> None:
-        """The relay admits any valid token, so dialling a TV that has been off
-        for a week SUCCEEDS at the socket layer and the command is swallowed by
-        an empty room — reported to the user as done."""
-        import time
-
-        now = int(time.time())
-
-        async def _devices(_sub):
-            return [{"device_id": "d1", "online_until": now - 3600, "last_seen_at": now}]
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _devices)
-        assert await mod.paired_tv("u1") is None
-
-    @pytest.mark.asyncio
-    async def test_the_MOST_RECENTLY_SEEN_online_tv_wins(self, monkeypatch) -> None:
-        """'Put it on the TV' spoken aloud means the one in the room, and the
-        one in the room is the one that just checked in."""
-        import time
-
-        now = int(time.time())
-
-        async def _devices(_sub):
-            return [
-                {"device_id": "bedroom", "online_until": now + 60, "last_seen_at": now - 900},
-                {"device_id": "living", "online_until": now + 60, "last_seen_at": now - 10},
-                {"device_id": "old", "online_until": now - 99, "last_seen_at": now},
-            ]
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _devices)
-        chosen = await mod.paired_tv("u1")
-        assert chosen and chosen["device_id"] == "living"
-
-    @pytest.mark.asyncio
-    async def test_a_LOOKUP_FAILURE_means_no_tv_rather_than_a_crash(
-        self, monkeypatch
-    ) -> None:
-        async def _boom(_sub):
-            raise RuntimeError("dynamo is down")
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _boom)
-        assert await mod.paired_tv("u1") is None
-
-
-class TestCommandingTheIptvApp:
-    @pytest.mark.asyncio
-    async def test_it_uses_the_PAIRING_room_not_the_account_room(
-        self, monkeypatch
-    ) -> None:
-        """The whole point of this work: `hearqa-tv` joins `tvctl-{deviceId}`
-        from pairing, NOT the email-derived room the music app uses. Sending to
-        the wrong one lands in an empty room and reports success."""
-        seen: dict = {}
-
-        async def _capture(**kw):
-            seen.update(kw)
-            return mod._DELIVERED
-
-        async def _device(_sub, _pref=None):
-            return {"device_id": "dev-abc", "label": "TV"}
-
-        monkeypatch.setattr(mod, "paired_tv", _device)
-        monkeypatch.setattr(mod, "_mint_room_token", lambda s, e: "tok")
-        monkeypatch.setattr(mod, "_deliver", _capture)
-
-        assert await mod.send_to_paired_tv(
-            sub="u1", email="a@b.com", action="play_channel", channelId="c9"
-        ) is True
-        assert seen["room"] == "tvctl-dev-abc"
-        assert seen["room"] != mod.music_room_id("a@b.com")
-        assert seen["payload"] == {
-            "type": "control", "action": "play_channel", "channelId": "c9"
-        }
-
-    @pytest.mark.asyncio
-    async def test_a_MUSIC_verb_is_refused_for_the_tv_room(self, monkeypatch) -> None:
-        """`next` exists only in the music vocabulary. The TV receiver would
-        ignore it silently, so it must never be sent."""
-        sent: list = []
-
-        async def _capture(**kw):
-            sent.append(kw)
-            return mod._DELIVERED
-
-        async def _device(_sub, _pref=None):
-            return {"device_id": "d"}
-
-        # A REACHABLE TV, deliberately: without this the call returns False
-        # because no device was found, which passes even with the verb guard
-        # deleted. Mutation testing caught exactly that.
-        monkeypatch.setattr(mod, "paired_tv", _device)
-        monkeypatch.setattr(mod, "_mint_room_token", lambda s, e: "tok")
-        monkeypatch.setattr(mod, "_deliver", _capture)
-        assert await mod.send_to_paired_tv(
-            sub="u1", email="a@b.com", action="next"
-        ) is False
-        assert sent == [], "a music verb must never reach the TV room"
-
-    @pytest.mark.asyncio
-    async def test_NO_ONLINE_TV_means_no_socket_is_opened(self, monkeypatch) -> None:
-        sent: list = []
-
-        async def _none(_sub, _pref=None):
-            return None
-
-        async def _capture(**kw):
-            sent.append(kw)
-            return mod._DELIVERED
-
-        monkeypatch.setattr(mod, "paired_tv", _none)
-        monkeypatch.setattr(mod, "_deliver", _capture)
-        assert await mod.send_to_paired_tv(
-            sub="u1", email="a@b.com", action="play_channel", channelId="c1"
-        ) is False
-        assert sent == []
-
-    @pytest.mark.asyncio
-    async def test_empty_fields_are_not_put_on_the_wire(self, monkeypatch) -> None:
-        seen: dict = {}
-
-        async def _capture(**kw):
-            seen.update(kw)
-            return mod._DELIVERED
-
-        async def _device(_sub, _pref=None):
-            return {"device_id": "d"}
-
-        monkeypatch.setattr(mod, "paired_tv", _device)
-        monkeypatch.setattr(mod, "_mint_room_token", lambda s, e: "tok")
-        monkeypatch.setattr(mod, "_deliver", _capture)
-        await mod.send_to_paired_tv(
-            sub="u1", email="a@b.com", action="pause", positionMs=None
-        )
-        assert seen["payload"] == {"type": "control", "action": "pause"}
 
 
 class TestItKnowsWhetherAnyoneWasListening:
@@ -494,72 +342,6 @@ class TestItKnowsWhetherAnyoneWasListening:
 
         monkeypatch.setattr(mod, "_deliver", _empty)
         assert await mod._attempt(room="r", token="t", payload={}, action="pause") is False
-
-
-class TestChoosingBetweenTelevisions:
-    """Alexa has no screen, so the backend must choose — but choosing WRONG
-    means the bedroom wakes up when you asked in the lounge."""
-
-    @staticmethod
-    def _devices(gap_s: int):
-        now = 2_000_000_000
-        return [
-            {"device_id": "living", "label": "Sala",
-             "online_until": now + 60, "last_seen_at": now - 10},
-            {"device_id": "bed", "label": "Quarto",
-             "online_until": now + 60, "last_seen_at": now - 10 - gap_s},
-        ]
-
-    def test_two_RECENT_televisions_are_ambiguous(self) -> None:
-        assert mod.needs_disambiguation(self._devices(5)) is True
-
-    def test_a_CLEARLY_OLDER_second_tv_is_not_ambiguous(self) -> None:
-        """An unnecessary question is worse than a good guess."""
-        assert mod.needs_disambiguation(self._devices(9999)) is False
-
-    def test_one_television_is_never_ambiguous(self) -> None:
-        assert mod.needs_disambiguation(self._devices(0)[:1]) is False
-        assert mod.needs_disambiguation([]) is False
-
-    @pytest.mark.asyncio
-    async def test_a_REMEMBERED_choice_beats_recency(self, monkeypatch) -> None:
-        """The whole point of session memory: asked once, obeyed after."""
-        async def _list(_sub):
-            return self._devices(5)
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _list)
-        chosen = await mod.paired_tv("u1", "bed")
-        assert chosen and chosen["device_id"] == "bed"
-
-    @pytest.mark.asyncio
-    async def test_a_STALE_remembered_choice_falls_back(self, monkeypatch) -> None:
-        """The remembered TV was switched off mid-conversation. Falling back to
-        a live one beats commanding a dark screen."""
-        async def _list(_sub):
-            return self._devices(5)
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _list)
-        chosen = await mod.paired_tv("u1", "a-tv-that-went-offline")
-        assert chosen and chosen["device_id"] == "living"
-
-    @pytest.mark.asyncio
-    async def test_the_preference_reaches_the_send_path(self, monkeypatch) -> None:
-        seen: dict = {}
-
-        async def _paired(sub, pref=None):
-            seen["pref"] = pref
-            return {"device_id": "bed"}
-
-        async def _ok(**kw):
-            return mod._DELIVERED
-
-        monkeypatch.setattr(mod, "paired_tv", _paired)
-        monkeypatch.setattr(mod, "_mint_room_token", lambda s, e: "tok")
-        monkeypatch.setattr(mod, "_deliver", _ok)
-        await mod.send_to_paired_tv(
-            sub="u1", email="a@b.com", action="pause", preferred_device_id="bed"
-        )
-        assert seen["pref"] == "bed", "the remembered TV was ignored"
 
 
 class TestASlowCloseIsNotAFailure:

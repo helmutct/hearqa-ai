@@ -103,7 +103,7 @@ class TestCalaOndeNaoDeve:
     @pytest.mark.parametrize(
         "caminho",
         [
-            "/x/hearqa-ai/src/hearqa_ai/iptv/router.py",
+            "/x/hearqa-ai/src/hearqa_ai/chats/router.py",
             "/x/hearqa-ai/src/hearqa_ai/shared/agents.py",
             "/x/hearqa-ai/tests/home/test_qualquer.py",
             "/x/hearqa-ai/scripts/rastro.py",

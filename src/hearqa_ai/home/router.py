@@ -60,16 +60,15 @@ log = get_logger(__name__)
 
 # Maps a resolved MediaEnvelope.kind to the resource permission that gates
 # playing it (Home mode covers music, video-on-demand, and live TV/news —
-# each independently grantable, see hearqa.api.model.Permission on the Java
-# side / shared.auth.Permission here).
+# each independently grantable, see `shared.auth.Permission`).
 _KIND_PERMISSION: dict[str, str] = {
     "music": Permission.MUSIC,
     "podcast": Permission.MUSIC,
     "audiobook": Permission.MUSIC,
     "movie": Permission.VIDEO,
     "tv": Permission.VIDEO,
-    "live_tv": Permission.IPTV,
-    "sports": Permission.IPTV,
+    "live_tv": Permission.LIVE_TV,
+    "sports": Permission.LIVE_TV,
 }
 
 # Phase 9 "For You": cap fan-out so a long history doesn't hammer providers.
@@ -1471,7 +1470,7 @@ async def remove_playlist(
     return OkResponse(ok=True)
 
 
-@router.get("/news", response_model=NewsResponse, dependencies=[Depends(require_permission(Permission.IPTV))])
+@router.get("/news", response_model=NewsResponse, dependencies=[Depends(require_permission(Permission.LIVE_TV))])
 async def news(user_sub: str = Depends(get_user_sub)) -> NewsResponse:
     """Free 24/7 live-news streams for the Home News rail. Shares the curated
     Live-TV catalog's cached resolution. Degrades to [] — never errors."""
@@ -1485,7 +1484,7 @@ async def news(user_sub: str = Depends(get_user_sub)) -> NewsResponse:
     return NewsResponse(items=items)
 
 
-@router.get("/live", response_model=LiveResponse, dependencies=[Depends(require_permission(Permission.IPTV))])
+@router.get("/live", response_model=LiveResponse, dependencies=[Depends(require_permission(Permission.LIVE_TV))])
 async def live(user_sub: str = Depends(get_user_sub)) -> LiveResponse:
     """Curated legal Live-TV — official 24/7 broadcaster YouTube live streams
     (Brazil-first + world news + variety). Always plays in-browser (no dead /
@@ -1573,13 +1572,13 @@ async def refresh_songs() -> dict[str, int]:
     the 10,000/day pool. `search.list` — 100 calls/day, the binding constraint
     on the whole product — is never touched.
 
-    CRON-ONLY, via `require_service_token`. Deliberately NOT the ad-hoc
-    `X-Internal-Token` check the IPTV sweep uses: that reads
-    `iptv_internal_token`, which is never set in terraform, so it defaults to
-    "" and the guard disables itself — leaving `X-Origin-Verify` as the only
-    protection. But that header is a CloudFront ORIGIN header added to every
-    request reaching `ai.hearqa.com`, so it proves the request came through our
-    CDN and nothing about who sent it.
+    CRON-ONLY, via `require_service_token`. Deliberately NOT an ad-hoc
+    `X-Internal-Token` check, which is how an internal sweep used to be
+    guarded: the setting behind it was never populated, so it defaulted to ""
+    and the guard DISABLED ITSELF — leaving `X-Origin-Verify` as the only
+    protection. But that header is a CDN ORIGIN header added to every request
+    reaching `ai.hearqa.com`, so it proves the request came through our CDN and
+    nothing about who sent it.
 
     `require_service_token` is the generalisation of that one-off, and it fails
     CLOSED in production. This endpoint spends YouTube quota, which cannot be

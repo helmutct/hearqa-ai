@@ -43,7 +43,6 @@ from hearqa_ai.chats.titler import generate_title
 from hearqa_ai.chats.turnstile import verify_turnstile_token
 from hearqa_ai.live_ai.bedrock_stream import stream_claude_response
 from hearqa_ai.live_ai.model_selector import select_model_for
-from hearqa_ai.tier2.prompts.shapes import Shape
 from hearqa_ai.live_ai.pre_filter import gate_decide
 from hearqa_ai.live_ai.prompt_builder import ClaudeMessage
 from hearqa_ai.live_ai.schemas import GateAction, GateDecision
@@ -53,6 +52,7 @@ from hearqa_ai.shared.auth import AuthError, Permission, has_permission, validat
 from hearqa_ai.shared.open_app import OPEN_APP_TOOL, execute_open_app
 from hearqa_ai.shared.web_search import WEB_SEARCH_TOOL, execute_web_search
 from hearqa_ai.tier2.prompts import ADI_GENERAL_PROMPT, build_shared_tail
+from hearqa_ai.tier2.prompts.shapes import Shape
 
 router = APIRouter(prefix="/v1/chats", tags=["chats"])
 log = get_logger(__name__)
@@ -125,7 +125,7 @@ def get_user_email(
 ) -> str | None:
     """FastAPI dependency that validates the Cognito JWT + returns the email
     claim (sibling of `get_user_sub` — some endpoints need the email for a
-    resource-permission check, e.g. Home's music/video/iptv gating)."""
+    resource-permission check, e.g. Home's music/video/live-TV gating)."""
     try:
         claims = validate_jwt(authorization)
     except AuthError as exc:
@@ -207,14 +207,13 @@ def get_user_email_optional(
 
 
 # chatTypes that require the ADVANCED resource permission (real-time
-# copilot + practice simulations — see hearqa.api.model.Permission /
-# shared.auth.Permission). "general" and "home" are open to every
-# allowlisted user. This was previously unenforced here — a user with no
-# permissions at all (or an intentionally-restricted account, e.g. an
-# IPTV-only demo/tester) could create any of these chats directly against
-# this endpoint even though the frontend hides the entry points, since the
-# copilot-entitlement check (`canUseCopilot`) is a separate, plan-based
-# gate that doesn't cover the DB-backed allowlist permission model.
+# copilot + practice simulations — see `shared.auth.Permission`). "general"
+# and "home" are open to every allowlisted user. This was previously
+# unenforced here — a user with no permissions at all (or an intentionally
+# restricted demo/tester account) could create any of these chats directly
+# against this endpoint even though the frontend hides the entry points,
+# since the copilot-entitlement check (`canUseCopilot`) was a separate,
+# plan-based gate that didn't cover the allowlist permission model.
 _ADVANCED_CHAT_TYPES = {"live_audio", "live_visual", "practice"}
 
 
@@ -243,7 +242,7 @@ async def list_chats(
 ) -> ListChatsResponse:
     """List the user's recent chats for the Adi sidebar + History.
 
-    Excludes ``home`` chats: the Music page + IPTV/TV remote are ephemeral
+    Excludes ``home`` chats: the Music page and the TV are ephemeral
     CONTROL surfaces ("play X" / "skip"), not conversations the user revisits —
     they must not clutter the Adi conversation list (every major assistant keeps
     play-commands out of the chat history). ``get_chat`` by id still works for any
@@ -641,11 +640,6 @@ async def post_message(
         # wrap it below). bedrock_stream normalises role alternation.
         history = [*_prefix_msgs, *history]
 
-    # Playback-capability gate. "iptv_only" (the Tizen TV remote) restricts the
-    # media tools to the user's own IPTV and tells the model not to promise
-    # catalog content the device can't render.
-    iptv_only = req.playbackTarget == "iptv_only"
-
     # Music agent gets the user's compact EXPLICIT taste profile (loved/avoided
     # artists) so "recommend something" / "more like this" honours real taste and
     # never suggests a disliked artist. Explicit-only — raw plays never feed it.
@@ -660,7 +654,6 @@ async def post_message(
     system_prompt = _system_prompt_for(
         chat.chatType,
         project_block=project_block,
-        iptv_only=iptv_only,
         music_control=music_surface,
         player_context=req.playerContext,
         taste_block=taste_block,
@@ -811,19 +804,13 @@ async def post_message(
     # Sports schedule + media playback are always available; document search
     # only when the user has documents. Each executor is pre-bound to the user.
     from hearqa_ai.home.chat_tools import (
-        FIND_VOD_TOOL,
         PLAY_MEDIA_TOOL,
         RECOMMEND_MEDIA_TOOL,
         RECOMMEND_SIMILAR_TOOL,
-        WATCH_GAME_TOOL,
-        WHATS_ON_NOW_TOOL,
         WHERE_TO_WATCH_TOOL,
-        execute_find_vod,
         execute_play_media,
         execute_recommend_media,
         execute_recommend_similar,
-        execute_watch_game,
-        execute_whats_on_now,
         execute_where_to_watch,
     )
 
@@ -843,29 +830,19 @@ async def post_message(
         PLAY_MEDIA_TOOL,
         RECOMMEND_MEDIA_TOOL,
         WHERE_TO_WATCH_TOOL,
-        WHATS_ON_NOW_TOOL,
-        WATCH_GAME_TOOL,
-        FIND_VOD_TOOL,
     ]
-    # recommend_similar resolves to YouTube music (catalog) — useless on an
-    # IPTV-only TV target, so don't even offer it there. Everywhere else it's on.
-    if not iptv_only:
-        tool_schemas.insert(2, RECOMMEND_SIMILAR_TOOL)
+    tool_schemas.insert(2, RECOMMEND_SIMILAR_TOOL)
     tool_executors: dict = {
         "open_app": lambda ri: execute_open_app(ri),
         "web_search": lambda ri: execute_web_search(ri),
-        "play_media": lambda ri: execute_play_media(user_sub, ri, iptv_only=iptv_only, music_surface=music_surface),
-        "recommend_media": lambda ri: execute_recommend_media(user_sub, ri, iptv_only=iptv_only),
+        "play_media": lambda ri: execute_play_media(user_sub, ri, music_surface=music_surface),
+        "recommend_media": lambda ri: execute_recommend_media(user_sub, ri),
         "recommend_similar": lambda ri: execute_recommend_similar(user_sub, ri),
         "where_to_watch": lambda ri: execute_where_to_watch(user_sub, ri),
-        "whats_on_now": lambda ri: execute_whats_on_now(user_sub, ri),
-        "watch_game": lambda ri: execute_watch_game(user_sub, ri),
-        "find_vod": lambda ri: execute_find_vod(user_sub, ri),
     }
     # Music page: enable the LOCAL-player control tools (add to queue / play next /
-    # skip / pause). Off the TV remote (iptv_only has its own transport via the TV
-    # socket) and off other surfaces (no local music player to drive).
-    if music_surface and not iptv_only:
+    # skip / pause). Off other surfaces (no local music player to drive).
+    if music_surface:
         from hearqa_ai.home.chat_tools import (
             ENQUEUE_MEDIA_TOOL,
             FAVORITE_TRACK_TOOL,
@@ -1254,21 +1231,6 @@ async def _load_project_block(
     return "\n".join(parts), pinned
 
 
-_IPTV_ONLY_DIRECTIVE = (
-    "PLAYBACK TARGET — TV (IPTV ONLY):\n"
-    "The user is driving a television by voice that can ONLY play their own "
-    "IPTV: their registered live-TV channels and their provider's on-demand "
-    "library (VOD). It CANNOT play YouTube, web video, or public-domain catalog "
-    "titles. Therefore:\n"
-    "- To play or recommend something, resolve it ONLY against their channels "
-    "and VOD (play_media / recommend_media / find_vod already do this for you).\n"
-    "- If a title isn't in their channels or VOD, say so plainly; offer a "
-    "channel they DO have, or use where_to_watch to point them to a legal "
-    "option — but NEVER claim something is playing when it can't play here.\n"
-    "- Never offer YouTube clips or external web videos as things to play.\n"
-    "- Keep replies short and spoken — this is a hands-free voice remote."
-)
-
 
 _MUSIC_CONTROL_DIRECTIVE = (
     "SURFACE — MUSIC PLAYER:\n"
@@ -1435,7 +1397,6 @@ def _system_prompt_for(
     chat_type: str,
     *,
     project_block: str = "",
-    iptv_only: bool = False,
     music_control: bool = False,
     player_context: str | None = None,
     taste_block: str = "",
@@ -1484,8 +1445,6 @@ def _system_prompt_for(
     lang = _language_directive(locale)
     if lang:
         sections.append(lang)
-    if iptv_only:
-        sections.append(_IPTV_ONLY_DIRECTIVE)
     if music_control:
         sections.append(_MUSIC_CONTROL_DIRECTIVE)
         if player_context:

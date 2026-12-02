@@ -14,11 +14,13 @@ overwrites a row the canonical identity already owns — collisions are reported
 and the source row is left in place for manual review. Source rows are deleted
 only after a successful move.
 
-Partitions handled (covers Java + Python per-user data):
+Partitions handled:
     USER#{sub}          → chats, messages, memory, projects, RAG chunks,
-                          documents, sessions, usage, subscriptions, …
-    IPTV#USER#{sub}     → IPTV source ownership + favourites
+                          documents, sessions, usage, …
     TVDEVICE#*          → boundSub attribute is rewritten in place
+
+⚠️ O prefixo `IPTV#USER#{sub}` saiu desta lista em 2026-12 com as fontes de
+vídeo do usuário: não existe mais linha para mover ali.
 
 Usage:
     python migrate_canonical_identity.py --from-sub <SECONDARY> --to-sub <CANON> [--apply]
@@ -35,7 +37,7 @@ from botocore.exceptions import ClientError
 
 TABLE = "HearQA"
 REGION = "us-east-1"
-USER_PREFIXES = ("USER#", "IPTV#USER#")
+USER_PREFIXES = ("USER#",)
 
 
 def query_pk(table, pk: str) -> list[dict]:

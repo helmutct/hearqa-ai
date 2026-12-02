@@ -2,7 +2,8 @@
 
 Only called for the AMBIGUOUS tail the regex heuristic can't read (natural or
 non-English phrasing: "coloca um pagode", "pon algo de jazz", "Beatles please").
-Mirrors iptv/genre.py exactly — a cached-forever, temperature-0, structured-output
+Same shape as the genre classifier this codebase already had — a cached-forever,
+temperature-0, structured-output
 Nova-Micro agent — so cost is one tiny call per NEW distinct phrasing and $0 after
 (the intent_cache dedups by folded utterance). Judges by MEANING, any language.
 """

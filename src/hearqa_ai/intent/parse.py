@@ -325,9 +325,9 @@ def valid_readings(utterance: str, readings: list[str]) -> list[str]:
 
     A model asked for alternative readings can hallucinate an entity — given
     "toca raul" it might helpfully offer "pink floyd". Every returned reading
-    must therefore be a subset of the utterance's own tokens. Mirrors the
-    ground-truth validation the IPTV channel matcher already does, and means
-    the model can reinterpret what was said but never replace it.
+    must therefore be a subset of the utterance's own tokens — the same
+    ground-truth validation the channel matcher in this codebase used, and it
+    means the model can reinterpret what was said but never replace it.
     """
     utt_tokens = {t for t in re.split(r"\W+", (utterance or "").casefold()) if t}
     if not utt_tokens:

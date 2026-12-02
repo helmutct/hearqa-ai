@@ -7,8 +7,6 @@ Authed (portal JWT); the user is the canonical sub via ``get_user_sub``.
 
 from __future__ import annotations
 
-import asyncio
-
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
@@ -18,12 +16,6 @@ from hearqa_ai.prefs import store
 
 router = APIRouter(prefix="/v1/prefs", tags=["prefs"])
 log = get_logger(__name__)
-
-# How long the team-alias warm-up may delay a preferences save. The aliases are
-# cached forever after the first call, so this is paid once per team ever —
-# but a user pressing Save must never wait on a slow model.
-_PREWARM_TIMEOUT_SECONDS = 3.0
-
 
 class ContentPrefs(BaseModel):
     # All fields optional on PUT: an omitted field (None) keeps the current value,
@@ -96,32 +88,10 @@ async def put_content(
         home_country=home_country, music_countries=music_countries,
         show_adult=show_adult,
     )
-    # Pre-warm the multilingual alias set for each team (one cached LLM call per
-    # team ever), so the "Live now" team-matching is instant + quality, not regex.
-    if req.teams is not None and teams:
-        # AWAITED, bounded. This used `asyncio.ensure_future` and then returned
-        # immediately — but the service runs behind the AWS Lambda Web Adapter,
-        # which freezes the execution environment once the response is flushed,
-        # so a task detached at the last statement of a handler may never run.
-        # Three other background tasks were found doing exactly nothing today
-        # for this reason. A warm-up that never warms is worse than none: it
-        # looks free while leaving every later "Live now" match on the slow
-        # path, and nothing logs the difference.
-        #
-        # Bounded because it is now in the response path: saving preferences
-        # must not wait on 24 LLM alias lookups if they are slow.
-        async def _warm() -> None:
-            from hearqa_ai.iptv.live_now import team_aliases
-            try:
-                await asyncio.wait_for(
-                    asyncio.gather(*[team_aliases(t) for t in teams[:24]]),
-                    timeout=_PREWARM_TIMEOUT_SECONDS,
-                )
-                log.info("team_alias_prewarm_done", teams=len(teams[:24]))
-            except Exception:
-                log.warning("team_alias_prewarm_failed", exc_info=True)
-
-        await _warm()
+    # Os times ainda são salvos — o que saiu em 2026-12 foi o PRÉ-AQUECIMENTO
+    # dos apelidos multilíngues, que servia só ao "Live now" das fontes de vídeo
+    # do usuário. Sem elas não há grade de programação para casar, e aquecer um
+    # cache que ninguém lê é custo puro.
     return ContentPrefs(
         genres=genres, teams=teams, country=country,
         musicGenres=music_genres, musicArtists=music_artists, musicLanguage=music_language,

@@ -92,7 +92,7 @@ _MAX_CONCURRENCY = 8
 
 # WHAT THIS PLAYER IS FOR, in one line — the ONLY part that changes per surface.
 #
-# Reuse was the point: the music player, the IPTV remote and the TV app all ask
+# Reuse was the point: the music player, the portal and the TV app all ask
 # the same question — "is this the actual thing, or something ABOUT the thing?"
 # A trailer, a review, a reaction and a countdown are noise in every one of
 # them; only the noun changes. Splitting the prompt this way means a new surface
@@ -316,8 +316,8 @@ async def not_the_record_indexes(
     """Indexes whose title reads as something other than the thing itself.
 
     `domain` selects the surface: "music" (songs) or "video" (films and
-    episodes, for the IPTV remote and the TV app). Defaults to music so every
-    existing caller is unchanged.
+    episodes, for the TV app). Defaults to music so every existing caller is
+    unchanged.
 
     Empty on ANY failure — see the module docstring. Callers DEMOTE what this
     returns; nothing should delete on it, because on a thin catalogue the only

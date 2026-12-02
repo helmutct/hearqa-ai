@@ -86,10 +86,10 @@ async def create_pairing(*, user_code: str, device_code: str, app: str = "tv") -
     """Write the pending pairing + the device→user_code poll pointer (both TTL'd).
 
     ⚠️ `app` EXISTE PORQUE DOIS APPS COMPARTILHAM ESTE FLUXO e o destino final
-    difere. O app de TV (IPTV) e o de karaoke chamam o MESMO `/pair/start`, que
-    devolvia sempre `.../portal/link-tv/` — e essa página redireciona para
-    `/portal/karaoke/` ao aprovar. Relatado: *"escaneei o QR do app de iptv,
-    loguei, e me levou pra tela inicial do app de karaoke"*.
+    difere. O app de TV (`hearqa-tv`) e o de karaoke chamam o MESMO
+    `/pair/start`, que devolvia sempre `.../portal/link-tv/` — e essa página
+    redireciona para `/portal/karaoke/` ao aprovar. Relatado: *"escaneei o QR
+    do app de TV, loguei, e me levou pra tela inicial do app de karaoke"*.
 
     O pareamento em si sempre funcionou nos dois; só o destino estava errado
     para um. Guardar quem pediu é o que permite a página decidir — nada no fluxo

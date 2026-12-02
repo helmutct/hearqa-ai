@@ -10,8 +10,9 @@ Caching the (winner, candidates) of a fan-out keyed by the *normalised query*
 makes repeat/popular requests cost **zero** YouTube quota: the second person to
 ask for "lofi hip hop" is served from DynamoDB. The fan-out is deterministic for
 a given (query, kind, country) and not user-scoped, so the cache is safe to
-share across users — EXCEPT user-scoped live_tv lookups (the IPTV branch reads
-the caller's own channels), which the caller must not cache.
+share across users. `find_all` still refuses to cache a signed-in `live_tv`
+lookup — a leftover from when that branch read the caller's own video sources;
+see the note at its `cacheable` line.
 
 Schema (single-table, shares the HearQA table):
     PK = HOME#SEARCH   SK = <sha256(query|kind|country)>

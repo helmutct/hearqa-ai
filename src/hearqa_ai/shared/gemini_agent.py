@@ -3,8 +3,8 @@
 WHAT THIS IS FOR
 ================
 `chats/router.py` runs a tool loop on Claude via Bedrock. It is the spine of the
-product — 14 tools spanning media, IPTV and the user's documents — and it cannot
-accept audio, because Claude on Bedrock cannot.
+product — the media tools plus the user's documents — and it cannot accept
+audio, because Claude on Bedrock cannot.
 
 So the music app, whose input IS audio, was cut off from all of it. Its
 `/v1/voice/understand` path returns a fixed six-verb transport vocabulary, and

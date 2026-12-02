@@ -3,16 +3,22 @@
 O comando era mesmo ENTREGUE — a sala abriu, o frame saiu, e toda camada
 reportou sucesso honestamente. O que faltava era o EFEITO: o ouvinte ouvia uma
 confirmação e nada mudava. O dado que fecha essa lacuna já estava no ar e era
-jogado fora: os dois apps mandam `{type:'state', ...}` a cada segundo.
+jogado fora: o app manda `{type:'state', ...}` a cada segundo.
 
 `playing` NÃO É O SINAL. Foi a correção que o desenho fez ao plano original:
 
-    hearqa-music   `{playing:false, title:'Enter Sandman'}` — PAUSADO, e
-                   "continua" aqui é exatamente o que a pessoa quer.
-    hearqa-tv      `{playing:false}` sem título — nem está no player.
+    `{playing:false, title:'Enter Sandman'}`   PAUSADO, e "continua" aqui é
+                                               exatamente o que a pessoa quer.
+    `{playing:false}` sem título               nem está no player.
 
 Então `title` separa "pausado" de "parado", e ler `playing` como "não há nada"
 transformaria um "continua" válido num no-op falado.
+
+Houve um segundo app, `hearqa-tv`, que mandava `{playing:false}` sem título
+sempre que não estava no player — era ele que dava nome à segunda linha. Saiu
+com o IPTV em 2026-12. A distinção FICA: `_control_reply` lê `title` e não
+`playing` (`had_track`), e é essa leitura que esta suíte prende — qualquer
+frame sem título, de qualquer receptor, continua significando "nada carregado".
 """
 
 from __future__ import annotations
@@ -79,9 +85,12 @@ class TestAMissingFrameNeverInventsAFailure:
     def test_no_state_keys_answers_exactly_as_before(self) -> None:
         assert _control_reply("pause", {"ok": True}) == "Ok."
 
-    def test_a_paired_tv_reply_is_untouched(self) -> None:
-        """`send_to_paired_tv` não lê estado, então o caminho da TV nunca traz
-        essas chaves e não pode regredir."""
+    def test_the_action_key_ALONE_is_not_mistaken_for_state(self) -> None:
+        """`_control_tv` devolve `{"ok": True, "action": ...}` e só acrescenta
+        `had_track`/`was_playing` quando o frame chegou. Então a resposta tem de
+        depender de `had_track` ESTAR na mão, não de "o dict tem mais de uma
+        chave" — senão um `action` presente faria a ausência do frame parecer
+        estado lido, e um receptor calado viraria "não tem nada tocando"."""
         assert _control_reply("resume", {"ok": True, "action": "resume"}) == "Ok."
 
 

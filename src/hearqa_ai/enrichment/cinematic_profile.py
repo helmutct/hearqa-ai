@@ -14,7 +14,7 @@ vector clusters by movement/mood/style. Hallucination on a single tag washes out
 256-d vector; it is never surfaced to the user as a stated fact. Grounding + an explicit
 abstain ("confidence: low", empty movement) keep it honest on metadata-poor titles.
 
-Mirrors `iptv/genre.py`: Nova Micro (cheapest), pydantic-ai structured output, GLOBAL
+Same shape as the genre classifier this codebase had: Nova Micro (cheapest), pydantic-ai structured output, GLOBAL
 per-title cache (shared platform-wide, computed once), versioned, fully best-effort.
 """
 

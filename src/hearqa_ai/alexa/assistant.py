@@ -25,21 +25,15 @@ from __future__ import annotations
 from typing import Any
 
 from hearqa_ai.home.chat_tools import (
-    FIND_VOD_TOOL,
     PLAY_GENRE_STATION_TOOL,
     PLAY_MEDIA_TOOL,
     RECOMMEND_MEDIA_TOOL,
     RECOMMEND_SIMILAR_TOOL,
-    WATCH_GAME_TOOL,
-    WHATS_ON_NOW_TOOL,
     WHERE_TO_WATCH_TOOL,
-    execute_find_vod,
     execute_play_genre_station,
     execute_play_media,
     execute_recommend_media,
     execute_recommend_similar,
-    execute_watch_game,
-    execute_whats_on_now,
     execute_where_to_watch,
 )
 from hearqa_ai.logging_config import get_logger
@@ -53,32 +47,6 @@ from hearqa_ai.shared.open_app import OPEN_APP_TOOL, execute_open_app
 #: Puts something the user OWNS on the television. Separate from `control_tv`
 #: (transport for what is already playing) and from `play_media` (the music
 #: app, a different room and a different vocabulary entirely).
-PLAY_ON_TV_TOOL: dict[str, Any] = {
-    "name": "play_on_tv",
-    "description": (
-        "Start playing something on the user's television, AFTER find_vod, "
-        "whats_on_now or watch_game has told you what is available. Pass the "
-        "channel_id for a live channel, or the stream_url for a film or "
-        "episode — use exactly what the previous tool returned, never a URL "
-        "you invented. Only works for the user's own IPTV provider, and only "
-        "when their TV is on."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "channel_id": {
-                "type": "string",
-                "description": "Live channel id, exactly as a previous tool returned it.",
-            },
-            "stream_url": {
-                "type": "string",
-                "description": "Playable URL for a film/episode, from a previous tool.",
-            },
-            "title": {"type": "string", "description": "What to call it aloud."},
-        },
-    },
-}
-
 CONTROL_TV_TOOL: dict[str, Any] = {
     "name": "control_tv",
     "description": (
@@ -113,13 +81,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     RECOMMEND_MEDIA_TOOL,
     RECOMMEND_SIMILAR_TOOL,
     PLAY_GENRE_STATION_TOOL,
-    # The video tools the MUSIC surface must not have. Here they are the point:
-    # an Echo's job is to put something on the television.
-    FIND_VOD_TOOL,
-    WHATS_ON_NOW_TOOL,
-    WATCH_GAME_TOOL,
     WHERE_TO_WATCH_TOOL,
-    PLAY_ON_TV_TOOL,
     CONTROL_TV_TOOL,
     OPEN_APP_TOOL,
 ]
@@ -183,7 +145,6 @@ async def answer_alexa_ask(
     offered, so the model cannot promise what it has no way to reach.
     """
     # A television the user already chose earlier in this conversation.
-    preferred_tv = str((attributes or {}).get("tv_device_id") or "") or None
 
     schemas = list(_TOOL_SCHEMAS)
     executors: dict[str, Any] = {"open_app": lambda ri: execute_open_app(ri)}
@@ -195,9 +156,6 @@ async def answer_alexa_ask(
                 "recommend_media": lambda ri: execute_recommend_media(user_sub, ri),
                 "recommend_similar": lambda ri: execute_recommend_similar(user_sub, ri),
                 "play_genre_station": lambda ri: execute_play_genre_station(user_sub, ri),
-                "find_vod": lambda ri: execute_find_vod(user_sub, ri),
-                "whats_on_now": lambda ri: execute_whats_on_now(user_sub, ri),
-                "watch_game": lambda ri: execute_watch_game(user_sub, ri),
                 "where_to_watch": lambda ri: execute_where_to_watch(user_sub, ri),
             }
         )
@@ -218,28 +176,14 @@ async def answer_alexa_ask(
 
         if user_email:
             executors["control_tv"] = lambda ri: _control_tv(user_sub, user_email, ri)
-            executors["play_on_tv"] = lambda ri: _play_on_tv(
-                user_sub, user_email, ri, preferred_tv
-            )
         else:
             # WITHOUT AN EMAIL THERE IS NO ROOM. `tvRoom.ts` keys it on the
             # address, so offering the tool would let the model promise a
             # command that could never be routed anywhere.
             schemas = [
-                t for t in schemas if t not in (CONTROL_TV_TOOL, PLAY_ON_TV_TOOL)
+                t for t in schemas if t is not CONTROL_TV_TOOL
             ]
 
-        # NO PAIRED TELEVISION -> WITHDRAW THE VIDEO TOOLS. This is the gap that
-        # made "everything is built" wrong: find_vod / whats_on_now / watch_game
-        # were offered on a surface that could not play their results, so the
-        # model would announce a film confidently while nothing appeared. The
-        # rule is the same one already applied for a missing email — never offer
-        # what cannot land — and `open_app` remains, so "put on the news" still
-        # gets a useful answer rather than a false one.
-        if not await _has_paired_tv(user_sub):
-            schemas = [t for t in schemas if t["name"] not in _NEEDS_A_TELEVISION]
-            for name in _NEEDS_A_TELEVISION:
-                executors.pop(name, None)
     else:
         # OFFER ONLY WHAT CAN BE DONE. Leaving the schemas in place while the
         # executors are missing would let the model call one and be told
@@ -335,7 +279,7 @@ async def _play_on_music_app(
 
         try:
             reason_state = await music_presence(sub=sub, email=email)
-        except Exception:  # noqa: BLE001 - a diagnosis must never break a turn
+        except Exception:
             reason_state = ""
 
     return _played(
@@ -507,7 +451,7 @@ async def _resolve_track(sub: str, raw_input: dict, locale: str) -> dict:
 
     try:
         repairs = await repair_readings(query, locale=locale)
-    except Exception:  # noqa: BLE001 - a repair must never break a search
+    except Exception:
         repairs = []
 
     if not repairs:
@@ -530,7 +474,7 @@ async def _control_tv(sub: str, email: str, raw_input: dict) -> dict:
     success for a television that is switched off produces a confident "pausei"
     while the music keeps playing — the worst outcome available.
     """
-    from hearqa_ai.alexa.tv import send_to_paired_tv, send_to_tv
+    from hearqa_ai.alexa.tv import send_to_tv
 
     action = str(raw_input.get("action") or "").strip()
     position = raw_input.get("position_ms")
@@ -541,8 +485,6 @@ async def _control_tv(sub: str, email: str, raw_input: dict) -> dict:
     # Music is tried first because it is the surface with no picture, so a stale
     # music player is the one most likely to still be running unnoticed.
     #
-    # `next`/`previous` exist only in the music vocabulary and `send_to_paired_tv`
-    # refuses them, so a skip cannot leak into the TV room as a silent no-op.
     # WHAT WAS PLAYING WHEN THEY SPOKE. Read only for the music room, and only
     # because `_deliver` is already opening the socket: the frame costs one
     # extra `recv` on a connection that exists either way. See `_read_state`.
@@ -550,10 +492,6 @@ async def _control_tv(sub: str, email: str, raw_input: dict) -> dict:
     delivered = await send_to_tv(
         sub=sub, email=email, action=action, position_ms=pos, state=state
     )
-    if not delivered:
-        delivered = await send_to_paired_tv(
-            sub=sub, email=email, action=action, positionMs=pos
-        )
     if delivered:
         out: dict = {"ok": True, "action": action}
         if state:
@@ -576,92 +514,3 @@ async def _control_tv(sub: str, email: str, raw_input: dict) -> dict:
     }
 
 
-#: Tools whose whole purpose is putting something on a television. Offered only
-#: when one is actually reachable — see the withdrawal in `answer_alexa_ask`.
-_NEEDS_A_TELEVISION = frozenset(
-    {"find_vod", "whats_on_now", "watch_game", "play_on_tv"}
-)
-
-
-async def _has_paired_tv(sub: str) -> bool:
-    """Whether this account has a television that is on right now.
-
-    Never raises: a lookup failure means "no TV", which withdraws the video
-    tools. Losing a capability is recoverable; promising one that cannot work
-    is what produces a confident answer about a screen that never changed.
-    """
-    try:
-        from hearqa_ai.alexa.tv import paired_tv
-
-        return await paired_tv(sub) is not None
-    except Exception:  # noqa: BLE001
-        return False
-
-
-async def _play_on_tv(
-    sub: str, email: str, raw_input: dict, preferred_tv: str | None = None
-) -> dict:
-    """Put a channel or a film on the user's television.
-
-    ONLY THE USER'S OWN IPTV. `castEnvelope.ts` gates on
-    `provider.origin === 'user'` for a reason that applies identically here: a
-    catalog item (YouTube, Internet Archive) is not playable by the TV app, so
-    sending one produces a black screen rather than an error. Here the gate is
-    structural — a `stream_url` can only have come from `find_vod`, which builds
-    it from the user's own provider credentials.
-    """
-    from hearqa_ai.alexa.tv import needs_disambiguation, paired_tvs, send_to_paired_tv
-
-    # ASK WHICH TELEVISION, but only when the answer is not obvious. Two sets
-    # ONLINE and both seen moments ago means recency is not evidence and a guess
-    # is a coin flip — the bedroom waking up when you asked in the lounge. One
-    # television, or one clearly more recent, is answered silently: a question
-    # the user did not need is worse than a good guess.
-    if not preferred_tv:
-        live = await paired_tvs(sub)
-        if needs_disambiguation(live):
-            labels = [str(d.get("label") or "TV") for d in live[:2]]
-            return {
-                "ok": False,
-                "needs_choice": True,
-                "devices": labels,
-                "reason": (
-                    f"two televisions are on ({labels[0]} and {labels[1]}); "
-                    "the user has not said which one"
-                ),
-            }
-
-    channel_id = str(raw_input.get("channel_id") or "").strip()
-    stream_url = str(raw_input.get("stream_url") or "").strip()
-    title = str(raw_input.get("title") or "").strip() or None
-
-    if channel_id:
-        delivered = await send_to_paired_tv(
-            sub=sub,
-            email=email,
-            action="play_channel",
-            channelId=channel_id,
-            preferred_device_id=preferred_tv,
-        )
-    elif stream_url:
-        delivered = await send_to_paired_tv(
-            sub=sub,
-            email=email,
-            action="play_envelope",
-            src=stream_url,
-            title=title,
-            preferred_device_id=preferred_tv,
-        )
-    else:
-        # Neither field: the model called this without first finding anything.
-        return {
-            "ok": False,
-            "reason": "nothing to play was given; find the channel or film first",
-        }
-
-    if delivered:
-        return {"ok": True, "title": title}
-    return {
-        "ok": False,
-        "reason": "the television is not reachable; it may be off",
-    }

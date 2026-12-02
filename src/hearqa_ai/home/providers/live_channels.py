@@ -1,7 +1,7 @@
 """Curated legal Live-TV catalog — official 24/7 YouTube live channels.
 
 The reliable, free, LEGAL answer to "good live TV": official broadcaster live
-streams on YouTube. Public IPTV M3U lists are the wrong tool for a polished
+streams on YouTube. Public M3U channel lists are the wrong tool for a polished
 product — a large share of their channels are dead, geo-blocked, or CORS-broken
 (http), so the experience feels flaky. An official channel's YouTube live, by
 contrast, ALWAYS plays in-browser (https + CORS + DVR handled by the IFrame),

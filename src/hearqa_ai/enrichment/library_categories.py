@@ -12,7 +12,8 @@ library surfaces its own — no hardcoded categories, no hardcoded English.
 
 The LLM only DESIGNS the categories (tags → grouped labels); the backend then assigns
 titles to them by cheap tag-intersection. One curation call per (library tag-signature,
-language), cached — mirrors `iptv/genre.py` (Nova Micro, global-ish cache, best-effort).
+language), cached — same shape as the genre classifier this codebase had (Nova
+Micro, global-ish cache, best-effort).
 """
 
 from __future__ import annotations

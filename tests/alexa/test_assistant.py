@@ -9,43 +9,46 @@ from __future__ import annotations
 import pytest
 
 from hearqa_ai.alexa import assistant as mod
-from hearqa_ai.alexa.assistant import CONTROL_TV_TOOL, _TOOL_SCHEMAS, answer_alexa_ask
+from hearqa_ai.alexa.assistant import _TOOL_SCHEMAS, answer_alexa_ask
 
 
 def _names(schemas) -> set[str]:
     return {s["name"] for s in schemas}
 
 
-@pytest.fixture(autouse=True)
-def _tv_present_by_default(monkeypatch):
-    """Assume a reachable television unless a test says otherwise.
-
-    WITHOUT THIS, `_has_paired_tv` makes a REAL DynamoDB call: every test that
-    does not stub it spends ~0.4s reaching AWS and, on a machine with no
-    credentials, silently takes the "no TV" branch — so a test about the tool
-    registry would pass for a reason it never intended to assert. Tests that
-    care about the withdrawal override this explicitly.
-    """
-    async def _yes(_sub):
-        return True
-
-    monkeypatch.setattr(mod, "_has_paired_tv", _yes)
-
-
 class TestTheRegistryFitsASurfaceWithNoScreen:
-    def test_the_VIDEO_tools_the_music_app_withholds_ARE_offered_here(self) -> None:
-        """`voice/ask.py` withholds these because they turned the music player
-        into a video player. That rule is about WHERE PLAYBACK LANDS — an Echo
-        lands nothing, it commands a television — so the reason does not apply.
-        """
-        assert {"find_vod", "whats_on_now", "watch_game"} <= _names(_TOOL_SCHEMAS)
-
     def test_LOCAL_transport_is_NOT_offered(self) -> None:
         """`skip_track` / `pause_resume` act on a player in the caller's own
         process. An Echo has none — the audio is on the TV — so they would fail
         silently. `control_tv` reaches the television instead."""
         assert not ({"skip_track", "pause_resume", "enqueue_media"} & _names(_TOOL_SCHEMAS))
         assert "control_tv" in _names(_TOOL_SCHEMAS)
+
+    def test_NO_VIDEO_tool_is_offered(self) -> None:
+        """IPTV left the engine entirely, and the registry has to leave with it.
+
+        THE GAP THIS KEEPS CLOSED, now from the other side: find_vod /
+        whats_on_now / watch_game / play_on_tv used to be offered here and
+        landed in `hearqa-tv`, a different room and a different vocabulary — the
+        model announced a film confidently while nothing appeared on any screen.
+        That app is gone, so a schema reappearing here promises a receiver that
+        does not exist anywhere.
+        """
+        assert not (
+            {"find_vod", "whats_on_now", "watch_game", "play_on_tv"}
+            & _names(_TOOL_SCHEMAS)
+        )
+
+    def test_MUSIC_is_what_the_surface_keeps(self) -> None:
+        """Dropping video must not cost the surface its music, which reaches the
+        MUSIC app in its own room (`tvctl-music-<hash>`) and never needed a
+        television. `open_app` survives too, so "põe o noticiário" still gets a
+        useful answer instead of silence."""
+        offered = _names(_TOOL_SCHEMAS)
+        assert {
+            "play_media", "play_genre_station", "recommend_media",
+            "recommend_similar", "where_to_watch", "control_tv", "open_app",
+        } <= offered
 
 
 class TestNothingIsOfferedThatCannotBeDone:
@@ -170,10 +173,9 @@ class TestAnUnreachableTelevisionIsReportedHonestly:
         async def _fail(**_kw):
             return False
 
-        # BOTH legs: `_control_tv` falls through to the TV when music does not
-        # answer, and an unstubbed fallback reaches DynamoDB for real.
+        # ONE leg now: `_control_tv` only reaches the MUSIC room (`send_to_tv`,
+        # keyed on the email), so a silent room is the whole failure surface.
         monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_tv", _fail)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _fail)
         out = await mod._control_tv("u1", "a@b.com", {"action": "pause"})
         assert out["ok"] is False
         assert out.get("reason")
@@ -188,7 +190,6 @@ class TestAnUnreachableTelevisionIsReportedHonestly:
             return False
 
         monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_tv", _fail)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _fail)
         out = await mod._control_tv("u1", "a@b.com", {"action": "pause"})
         text = " ".join(str(v) for v in out.values()).lower()
         for imperative in ("tell the user", "say ", "offer to", "inform the"):
@@ -253,11 +254,7 @@ class TestPhoneticRepairReachesTheSearch:
             seen["alternatives"] = kw.get("alternatives")
             return (None, [])
 
-        async def _no_vod(*_a, **_k):
-            return None
-
         monkeypatch.setattr(chat_tools, "find_all", _find_all)
-        monkeypatch.setattr(chat_tools, "_best_vod_movie", _no_vod)
         await chat_tools.execute_play_media(
             "u1", {"query": "shitao zinho", "alternatives": ["Chitãozinho"]}
         )
@@ -278,11 +275,7 @@ class TestPhoneticRepairReachesTheSearch:
             seen["alternatives"] = kw.get("alternatives")
             return (None, [])
 
-        async def _no_vod(*_a, **_k):
-            return None
-
         monkeypatch.setattr(chat_tools, "find_all", _find_all)
-        monkeypatch.setattr(chat_tools, "_best_vod_movie", _no_vod)
         await chat_tools.execute_play_media(
             "u1", {"query": "x", "alternatives": ["  ", "", 42, None, " ok "]}
         )
@@ -327,187 +320,6 @@ class TestPhoneticRepairReachesTheSearch:
             "u1", {"query": "q", "alternatives": ["from_recogniser"]}, "pt-BR"
         )
         assert seen["alternatives"] == ["from_recogniser", "guess"]
-
-
-class TestNoTelevisionMeansNoVideoTools:
-    """THE GAP THIS CLOSES. find_vod / whats_on_now / watch_game were offered on
-    a surface that could not play their results: they land in `hearqa-tv`, which
-    uses a different room and a different vocabulary. The model would announce a
-    film confidently while nothing appeared on any screen."""
-
-    @staticmethod
-    def _capture(seen):
-        async def _run(**kw):
-            seen.update(kw)
-            return type("T", (), {"text": "", "tool_names": []})()
-
-        return _run
-
-    @pytest.mark.asyncio
-    async def test_WITHOUT_a_paired_tv_the_video_tools_are_withdrawn(
-        self, monkeypatch
-    ) -> None:
-        seen: dict = {}
-        monkeypatch.setattr(mod, "run_tool_turn", self._capture(seen))
-
-        async def _none(_sub):
-            return False
-
-        monkeypatch.setattr(mod, "_has_paired_tv", _none)
-        await answer_alexa_ask(user_sub="u1", user_email="a@b.com", query="põe um filme")
-
-        offered = _names(seen["tool_schemas"])
-        assert not (offered & {"find_vod", "whats_on_now", "watch_game", "play_on_tv"})
-        assert offered <= set(seen["executors"]), "no tool without an executor"
-        # THE EXECUTORS MUST GO TOO. `run_tool_turn` dispatches on the executor
-        # map, so one left behind is still callable if the model names it from
-        # conversation history — reaching a television that is not there. The
-        # subset check above cannot see this, because a leftover executor makes
-        # the map LARGER, not smaller.
-        assert not (set(seen["executors"]) & mod._NEEDS_A_TELEVISION), (
-            "a withdrawn tool is still executable"
-        )
-        # open_app survives, so "put on the news" still gets a useful answer.
-        assert "open_app" in offered
-
-    @pytest.mark.asyncio
-    async def test_WITH_a_paired_tv_they_are_offered_again(self, monkeypatch) -> None:
-        seen: dict = {}
-        monkeypatch.setattr(mod, "run_tool_turn", self._capture(seen))
-
-        async def _yes(_sub):
-            return True
-
-        monkeypatch.setattr(mod, "_has_paired_tv", _yes)
-        await answer_alexa_ask(user_sub="u1", user_email="a@b.com", query="põe um filme")
-
-        offered = _names(seen["tool_schemas"])
-        assert {"find_vod", "whats_on_now", "watch_game", "play_on_tv"} <= offered
-        assert offered <= set(seen["executors"])
-
-    @pytest.mark.asyncio
-    async def test_MUSIC_still_works_with_no_television(self, monkeypatch) -> None:
-        """Withdrawing video must not cost the surface its music, which reaches
-        a different app in a different room and needs no paired TV."""
-        seen: dict = {}
-        monkeypatch.setattr(mod, "run_tool_turn", self._capture(seen))
-
-        async def _none(_sub):
-            return False
-
-        monkeypatch.setattr(mod, "_has_paired_tv", _none)
-        await answer_alexa_ask(user_sub="u1", user_email="a@b.com", query="toca Raul")
-        assert {"play_media", "play_genre_station", "control_tv"} <= _names(
-            seen["tool_schemas"]
-        )
-
-
-class TestPuttingSomethingOnTheTelevision:
-    @pytest.mark.asyncio
-    async def test_a_live_channel_uses_play_channel(self, monkeypatch) -> None:
-        seen: dict = {}
-
-        async def _capture(**kw):
-            seen.update(kw)
-            return True
-
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _capture)
-        out = await mod._play_on_tv("u1", "a@b.com", {"channel_id": "globo-hd"})
-        assert out["ok"] is True
-        assert seen["action"] == "play_channel" and seen["channelId"] == "globo-hd"
-
-    @pytest.mark.asyncio
-    async def test_a_film_uses_play_envelope(self, monkeypatch) -> None:
-        seen: dict = {}
-
-        async def _capture(**kw):
-            seen.update(kw)
-            return True
-
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _capture)
-        await mod._play_on_tv(
-            "u1", "a@b.com", {"stream_url": "https://x/f.m3u8", "title": "Tropa"}
-        )
-        assert seen["action"] == "play_envelope" and seen["src"] == "https://x/f.m3u8"
-
-    @pytest.mark.asyncio
-    async def test_calling_it_with_NOTHING_FOUND_is_reported_not_sent(
-        self, monkeypatch
-    ) -> None:
-        """The model must find something before it can play it. Sending an
-        empty envelope would black the screen."""
-        sent: list = []
-
-        async def _capture(**kw):
-            sent.append(kw)
-            return True
-
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _capture)
-        out = await mod._play_on_tv("u1", "a@b.com", {})
-        assert out["ok"] is False and sent == []
-
-    @pytest.mark.asyncio
-    async def test_a_DARK_tv_is_reported_honestly(self, monkeypatch) -> None:
-        async def _fail(**_kw):
-            return False
-
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _fail)
-        out = await mod._play_on_tv("u1", "a@b.com", {"channel_id": "c1"})
-        assert out["ok"] is False and out.get("reason")
-
-
-class TestPauseReachesWhicheverIsPlaying:
-    """'Pausa' does not say which screen, and the user does not think in apps —
-    they think 'stop the thing making noise'."""
-
-    @pytest.mark.asyncio
-    async def test_it_falls_through_to_the_TV_when_music_does_not_answer(
-        self, monkeypatch
-    ) -> None:
-        tried: list = []
-
-        async def _music(**kw):
-            tried.append("music")
-            return False
-
-        async def _tv(**kw):
-            tried.append("tv")
-            return True
-
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_tv", _music)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _tv)
-        out = await mod._control_tv("u1", "a@b.com", {"action": "pause"})
-        assert out["ok"] is True
-        assert tried == ["music", "tv"]
-
-    @pytest.mark.asyncio
-    async def test_it_does_NOT_disturb_the_TV_when_music_answered(
-        self, monkeypatch
-    ) -> None:
-        tried: list = []
-
-        async def _music(**kw):
-            tried.append("music")
-            return True
-
-        async def _tv(**kw):
-            tried.append("tv")
-            return True
-
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_tv", _music)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _tv)
-        await mod._control_tv("u1", "a@b.com", {"action": "pause"})
-        assert tried == ["music"], "a second send would pause a film nobody asked about"
-
-    @pytest.mark.asyncio
-    async def test_NEITHER_answering_is_reported_honestly(self, monkeypatch) -> None:
-        async def _no(**_kw):
-            return False
-
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_tv", _no)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _no)
-        out = await mod._control_tv("u1", "a@b.com", {"action": "pause"})
-        assert out["ok"] is False and out.get("reason")
 
 
 class TestPlayActuallyPlays:
@@ -656,87 +468,6 @@ class TestPlayActuallyPlays:
         reason = json.loads(out["content"])["reason"].lower()
         for imperative in ("tell the user", "say ", "ask them", "inform the"):
             assert imperative not in reason, f"reads as an instruction: {reason}"
-
-
-class TestAskingWhichTelevision:
-    @staticmethod
-    def _two_live():
-        now = 2_000_000_000
-        return [
-            {"device_id": "living", "label": "Sala",
-             "online_until": now + 60, "last_seen_at": now},
-            {"device_id": "bed", "label": "Quarto",
-             "online_until": now + 60, "last_seen_at": now - 5},
-        ]
-
-    @pytest.mark.asyncio
-    async def test_two_live_TVs_ASK_instead_of_guessing(self, monkeypatch) -> None:
-        sent: list = []
-
-        async def _list(_sub):
-            return self._two_live()
-
-        async def _send(**kw):
-            sent.append(kw)
-            return True
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _list)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _send)
-        out = await mod._play_on_tv("u1", "a@b.com", {"channel_id": "c1"})
-
-        assert out.get("needs_choice") is True
-        assert sent == [], "it guessed instead of asking"
-        assert "Sala" in out["devices"] and "Quarto" in out["devices"]
-
-    @pytest.mark.asyncio
-    async def test_a_REMEMBERED_TV_skips_the_question(self, monkeypatch) -> None:
-        sent: list = []
-
-        async def _list(_sub):
-            return self._two_live()
-
-        async def _send(**kw):
-            sent.append(kw)
-            return True
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _list)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _send)
-        out = await mod._play_on_tv("u1", "a@b.com", {"channel_id": "c1"}, "bed")
-
-        assert out.get("ok") is True, "asked again despite being told already"
-        assert sent and sent[0]["preferred_device_id"] == "bed"
-
-    @pytest.mark.asyncio
-    async def test_ONE_television_is_never_questioned(self, monkeypatch) -> None:
-        async def _list(_sub):
-            return self._two_live()[:1]
-
-        async def _send(**_kw):
-            return True
-
-        monkeypatch.setattr("hearqa_ai.tv.store.list_user_devices", _list)
-        monkeypatch.setattr("hearqa_ai.alexa.tv.send_to_paired_tv", _send)
-        out = await mod._play_on_tv("u1", "a@b.com", {"channel_id": "c1"})
-        assert out.get("ok") is True
-
-    @pytest.mark.asyncio
-    async def test_the_session_preference_reaches_the_executor(
-        self, monkeypatch
-    ) -> None:
-        """`attributes` come off the Alexa envelope; if they are not threaded,
-        the user is asked the same question every single turn."""
-        seen: dict = {}
-
-        async def _capture(**kw):
-            seen.update(kw)
-            return type("T", (), {"text": "", "tool_names": [], "actions": []})()
-
-        monkeypatch.setattr(mod, "run_tool_turn", _capture)
-        await answer_alexa_ask(
-            user_sub="u1", user_email="a@b.com", query="põe o jogo",
-            attributes={"tv_device_id": "bed"},
-        )
-        assert "play_on_tv" in seen["executors"]
 
 
 class TestAFailureSaysWHICHFailure:

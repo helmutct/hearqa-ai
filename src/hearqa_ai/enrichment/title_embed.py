@@ -28,7 +28,7 @@ log = get_logger(__name__)
 
 # 256-d (Titan v2 supports 256/512/1024). Ample recall for ranking a single
 # user's ≤40-candidate owned shortlist, at ¼ the storage/parse cost of 1024.
-# MUST match the dim the taste vector + query are built at (iptv/recommend.py).
+# MUST match the dim the taste vector + query are built at.
 EMBED_DIMS = 256
 _MAX_TEXT_CHARS = 2000  # headroom for the cinematic-profile block on top of the synopsis
 

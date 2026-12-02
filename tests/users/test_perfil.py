@@ -155,7 +155,14 @@ class TestOAccessStatus:
         assert body["accessAllowed"] is True
         # Os quatro nomes que o cliente conhece (`Permission` em
         # usePermissions.ts). Faltar um ESCONDE uma aba do portal.
-        assert set(body["permissions"]) == {"iptv", "music", "video", "advanced"}
+        #
+        # ⚠️ `"live_tv"` é o nome novo da permissão que se chamava `"iptv"`: o
+        # IPTV saiu em 2026-12, a permissão não — ela guarda `/v1/home/live` e
+        # `/v1/home/news`, canais 24/7 GRATUITOS do YouTube. O nome antigo
+        # viajou ao lado do novo até o portal parar de pedir por ele.
+        assert set(body["permissions"]) == {
+            "live_tv", "music", "video", "advanced",
+        }
 
     def test_sem_token_e_401(self):
         with TestClient(app, base_url="https://testserver") as anon:

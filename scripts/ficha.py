@@ -123,7 +123,8 @@ def chamadores(arquivo_rel: str, funcao: str) -> list[str]:
             if chamado != nu:
                 continue
             # ⚠️ O NOME NU NÃO BASTA, E A GUARDA POR IMPORT TAMBÉM NÃO. Medido:
-            # `get` aparece 2.130 vezes nesta base (iptv 726, enrichment 250),
+            # `get` aparecia 2.130 vezes nesta base (enrichment 250, discovery
+            # 232, e 726 numa pasta que saiu em 2026-12),
             # e mesmo restrito aos arquivos que importam `station_pool` a ficha
             # trazia 54 "chamadores" — todos `dict.get`, nenhum do pool. Um
             # alcance cheio de ruído é pior que nenhum: parece informação.

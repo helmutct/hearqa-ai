@@ -28,9 +28,9 @@ requests / 5 min / IP.
 WHAT THIS ADDS
 ==============
 A shared secret that identifies the CALLER, carried in `X-Service-Token` and
-sent only by our own backends. Same shape as the `iptv_internal_token` guard
-that already protects `/v1/iptv/internal/refresh-due` — this generalises that
-one-off into a dependency so it stops being copy-pasted per route.
+sent only by our own backends. Same shape as the per-route `X-Internal-Token`
+guards that used to protect the scheduled internal sweeps — this generalises
+that one-off into a dependency so it stops being copy-pasted per route.
 
 DEFENCE IN DEPTH, NOT A REPLACEMENT. `X-Origin-Verify` keeps doing its job
 (blocking the raw Function URL); this answers the separate question of whether

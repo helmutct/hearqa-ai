@@ -1,4 +1,4 @@
-"""My List request/response models. snake_case JSON to match the iptv/enrichment
+"""My List request/response models. snake_case JSON to match the enrichment
 endpoints the TV already consumes."""
 
 from __future__ import annotations

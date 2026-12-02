@@ -21,7 +21,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from hearqa_ai.logging_config import get_logger
-from hearqa_ai.shared.auth import validate_jwt
+from hearqa_ai.shared.auth import Permission, validate_jwt
 from hearqa_ai.users import store
 
 router = APIRouter(prefix="/v1/users", tags=["users"])
@@ -146,12 +146,19 @@ async def access_status(
     Com uma conta só, a resposta é "tudo" para quem é `AUTH_EMAIL` — e o
     `validate_jwt` acima já garantiu que é. O endpoint FICA porque o cliente o
     consome e porque é o lugar certo para um gate futuro que não seja
-    pagamento (esconder IPTV, por exemplo).
+    pagamento (esconder TV ao vivo, por exemplo).
+
+    ⚠️ A LISTA É O CONTRATO COM O CLIENTE, não um enum interno: o
+    `PermissionGate` do portal ESCONDE o que não estiver aqui, então faltar um
+    nome esconde uma aba. `IPTV` virou `LIVE_TV` quando o IPTV saiu em 2026-12
+    — a permissão guarda hoje os canais 24/7 gratuitos do YouTube —, e por um
+    tempo os dois nomes viajaram juntos, até o portal parar de conhecer o
+    antigo.
     """
     _identidade(authorization)
     return {
         "accessAllowed": True,
-        "permissions": ["iptv", "music", "video", "advanced"],
+        "permissions": [Permission.LIVE_TV, Permission.MUSIC, Permission.VIDEO, Permission.ADVANCED],
     }
 
 

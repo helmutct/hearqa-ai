@@ -10,14 +10,6 @@ import time
 from collections.abc import Awaitable
 from typing import Any
 
-from hearqa_ai.home.discovery.version_kind import _classify_version
-from hearqa_ai.home.discovery.query import (
-    _drop_dangling_connector,
-    _drop_orphan_collective,
-    _fanout_query,
-    _readings_for,
-    strip_artist as _strip_artist,
-)
 from hearqa_ai.home.discovery import (
     e_musica,
     identity,
@@ -27,7 +19,17 @@ from hearqa_ai.home.discovery import (
     verify,
 )
 from hearqa_ai.home.discovery.funil import passo
+from hearqa_ai.home.discovery.query import (
+    _drop_dangling_connector,
+    _drop_orphan_collective,
+    _fanout_query,
+    _readings_for,
+)
+from hearqa_ai.home.discovery.query import (
+    strip_artist as _strip_artist,
+)
 from hearqa_ai.home.discovery.search_cache import read_cached, write_cached
+from hearqa_ai.home.discovery.version_kind import _classify_version
 from hearqa_ai.home.providers import (
     resolve_youtube_ref,
     search_jamendo,
@@ -689,7 +691,6 @@ async def _find_all(
     country: str | None = None,
     limit: int = 12,
     user_sub: str | None = None,
-    iptv_only: bool = False,
     lang: str | None = None,
     alternatives: list[str] | None = None,
     llm_alternatives: list[str] | None = None,
@@ -703,17 +704,13 @@ async def _find_all(
     #: atribuição a partir da string — ver `_dual_write_song` abaixo.
     atribuicao: tuple[str, str] | None = None,
 ) -> tuple[MediaEnvelope | None, list[MediaEnvelope]]:
-    """Run every provider in parallel, dedup, rank, return (winner, candidates)."""
-    if iptv_only:
-        if not user_sub:
-            return None, []
-        from hearqa_ai.iptv.tune import search_user_iptv
+    """Run every provider in parallel, dedup, rank, return (winner, candidates).
 
-        channels = await search_user_iptv(user_sub, query, country=country)
-        if not channels:
-            return None, []
-        return channels[0], channels[1:limit]
-
+    Até 2026-12 havia um ATALHO antes de tudo isto: um modo "só os canais do
+    próprio usuário" desviava a busca e devolvia sem passar por provedor, dedup
+    ou ranking. Saiu em 2026-12 com as fontes de vídeo do usuário — agora todo
+    chamador percorre o mesmo caminho, que é o que o mapa descreve.
+    """
     # A pasted YouTube link is an explicit "play exactly this" — the reliable
     # path for content auto-discovery can't surface (e.g. a CazéTV live URL).
     direct = await resolve_youtube_ref(query)
@@ -721,6 +718,16 @@ async def _find_all(
         log.info("home_discovery_youtube_ref", video_id=direct.src, is_live=direct.isLive)
         return direct, []
 
+    # ⚠️ ESTA EXCLUSÃO PERDEU A RAZÃO, e sobra como custo. Ela existia porque
+    # um `live_tv` de um usuário logado desviava para as fontes de vídeo DELE:
+    # o resultado era por-usuário e não podia entrar num cache cross-user. Essas
+    # fontes saíram em 2026-12 — hoje `live_tv` só devolve o catálogo curado de
+    # canais 24/7 gratuitos (`providers/live_channels`), que é igual para todos.
+    #
+    # NÃO FOI REMOVIDA AQUI porque tirá-la é uma mudança de ESCRITA (passa a
+    # gravar pool e cache para `live_tv`), e escrita decide o estoque de todos:
+    # precisa de medição antes/depois, não de uma limpeza de comentário. O que
+    # ela custa hoje: todo pedido de TV ao vivo gasta busca e não é cacheado.
     cacheable = not (hinted_kind == "live_tv" and user_sub)
 
     rejected = {s for s in (exclude or []) if s}
@@ -764,10 +771,9 @@ async def _find_all(
             search_jamendo(search_query, limit=_PROVIDER_FETCH, country=country)
         )
 
-    if hinted_kind == "live_tv" and user_sub:
-        # Lazy import to avoid a circular dep with the IPTV cache module.
-        from hearqa_ai.iptv.tune import search_user_iptv
-        awaitables.append(search_user_iptv(user_sub, query, country=country))
+    # Um `hinted_kind == "live_tv"` acrescentava aqui as fontes de vídeo do
+    # próprio usuário. Saíram em 2026-12: TV ao vivo agora só existe pelo que
+    # os provedores livres devolvem.
     log.info("home_discovery_fanout", query=query[:40], providers=len(awaitables))
     gathered = await asyncio.gather(*awaitables, return_exceptions=True)
 

@@ -161,7 +161,7 @@ def _funcao_que_pergunta(arvore: ast.Module) -> list[str]:
 #: mão: `home/` e `discovery/` são o motor de música; `shared/` é o que
 #: qualquer superfície usa; o resto é outro produto.
 def _tema(rel: str) -> str:
-    if rel.startswith(("party/", "iptv/", "intent/", "enrichment/")):
+    if rel.startswith(("party/", "intent/", "enrichment/")):
         return "fora do motor de música"
     if rel.startswith("shared/"):
         return "compartilhado (todo o produto)"

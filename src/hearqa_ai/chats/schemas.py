@@ -124,12 +124,12 @@ class CreateMessageRequest(BaseModel):
     # the cheaper "economy" model (Nova Lite) instead of Haiku. Graceful
     # degradation, never a hard wall. Defaults false (premium model).
     downgrade: bool = Field(default=False)
-    # Playback-capability hint from the client. "iptv_only" = a device that can
-    # only render the user's own IPTV (the Tizen TV, driven by the phone remote):
-    # the media tools resolve EXCLUSIVELY against their channels + VOD and skip
-    # the free catalog (YouTube / public domain) the device can't play. Absent /
-    # None = a full-capability surface (the PWA player, which plays everything).
-    playbackTarget: Literal["iptv_only"] | None = Field(default=None)
+    # `playbackTarget` saiu em 2026-12. Era a dica de capacidade do cliente:
+    # `"iptv_only"` dizia "este aparelho só toca as fontes do próprio usuário",
+    # e as ferramentas de mídia pulavam o catálogo livre. Essas fontes saíram, e
+    # com elas o único valor do campo — sobrou um `Literal` de um valor só que
+    # nenhum cliente mandava e nenhum handler lia. Toda superfície hoje é de
+    # capacidade plena.
     # Surface hint for surface-specific agent behavior. "music" = the Music page's
     # conversational control bar: the player-control tools (enqueue / play next /
     # skip / pause) are enabled and replies are grounded in ``playerContext``.

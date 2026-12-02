@@ -33,7 +33,7 @@ hear. See `voice/agent.py` for why a transcript cannot represent what was said.
 WHY THE REGISTRY IS BUILT HERE RATHER THAN IMPORTED WHOLE
 =========================================================
 `chats/router.py` assembles its list inline, inside a 90-line request handler,
-mixing surface flags (`iptv_only`, `music_surface`, `has_docs`) with executor
+mixing surface flags (`music_surface`, `has_docs`) with executor
 closures that capture `user_sub`. There is no function to call. Extracting that
 is worthwhile and is NOT done here — it would mean editing the busiest handler
 in the product to ship a new endpoint, and the two would be reviewed together.
@@ -73,7 +73,7 @@ from hearqa_ai.shared.open_app import OPEN_APP_TOOL, execute_open_app
 
 log = get_logger(__name__)
 
-# MUSIC IS MUSIC. IPTV IS IPTV. TWO APPS, TWO EXPERIENCES.
+# MUSIC IS MUSIC. THE TV IS THE TV. TWO APPS, TWO EXPERIENCES.
 #
 # The first version of this list handed the music app `find_vod`, `whats_on_now`
 # and `watch_game` — all three return PLAY-READY cards for films, series and

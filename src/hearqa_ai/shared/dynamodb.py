@@ -53,7 +53,7 @@ log = get_logger(__name__)
 # WHY THIS EXISTS
 # ===============
 # A TTL attribute name is a CONTRACT BETWEEN TWO FILES that nothing checked.
-# Terraform said `ttl`; `iptv/cache.py` wrote `ttlSeconds` under the comment
+# Terraform said `ttl`; a cache module wrote `ttlSeconds` under the comment
 # "DynamoDB TTL auto-evicts when ttlSeconds passes" — which is false. Writing
 # an attribute DynamoDB is not configured for is not an error, not a warning,
 # and not a test failure. It is simply a row that never expires.
@@ -136,7 +136,7 @@ async def close_resource() -> None:
     async test its own event loop, so the resource bound to the previous
     loop is abandoned rather than closed, and aiohttp's finaliser emits an
     "Unclosed client session" ResourceWarning. pytest escalates that to a
-    failure, which is why two iptv tests failed only when run after a test
+    failure, which is why two tests failed only when run after a test
     that had touched DynamoDB — the leak came from the earlier test.
 
     Safe to call when nothing is open, and never raises: a failure here
@@ -424,7 +424,7 @@ async def get_items(
 
     Returns a dict keyed by ``(pk, sk)`` containing only the rows that
     exist (missing keys are simply absent). Far cheaper than N
-    :func:`get_item` calls — used by the verdict caches (oEmbed / IPTV
+    :func:`get_item` calls — used by the verdict caches (oEmbed, stream
     health) that look up dozens of ids at once. De-dups input keys and
     drains ``UnprocessedKeys`` with a bounded retry loop. Never partial-
     fails silently: a ClientError propagates so the caller can fall open.

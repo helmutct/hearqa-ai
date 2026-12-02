@@ -73,10 +73,16 @@ class TestTheRegistrySuitsTheSurface:
         """The whole point, and the correction to how this test first read.
 
         It used to assert `find_vod` and `whats_on_now` were present, calling
-        them "why this endpoint exists". They return PLAY-READY film, series and
-        live-channel cards — so the music app would have started playing video.
-        Music is music; IPTV is IPTV. Reaching beyond music means ANSWERING
-        about it and offering the app that can, not doing it here.
+        them "why this endpoint exists". They returned PLAY-READY film, series
+        and live-channel cards — so the music app would have started playing
+        video. Music is music. Reaching beyond music means ANSWERING about it
+        and offering the app that can, not doing it here.
+
+        As três tools de vídeo saíram em 2026-12 com as fontes do usuário, então
+        a lista por nome virou história. A regra, não: **nada que TOQUE vídeo
+        entra aqui**.
+        A asserção passou a ser essa — uma tool de vídeo nova nasceria barrada,
+        o que a lista fixa não garantia.
 
         See `tests/shared/test_open_app.py` for the full boundary.
         """
@@ -85,9 +91,12 @@ class TestTheRegistrySuitsTheSurface:
         assert chat_tools.WHERE_TO_WATCH_TOOL_NAME in names
         # The honest answer for anything this app cannot do.
         assert "open_app" in names
-        # Playback of video: never.
-        assert chat_tools.FIND_VOD_TOOL_NAME not in names
-        assert chat_tools.WHATS_ON_NOW_TOOL_NAME not in names
+        # Playback of video: never. Vale para qualquer tool que ponha vídeo na
+        # tela, inclusive as que ainda não existem.
+        proibidas = {"find_vod", "whats_on_now", "watch_game", "play_on_tv"}
+        assert proibidas.isdisjoint(names), (
+            f"o app de música não pode tocar vídeo: {proibidas & set(names)}"
+        )
 
     def test_documents_are_added_only_when_the_user_has_them(self) -> None:
         """Gated exactly as the chat path gates it. Offering a document search
