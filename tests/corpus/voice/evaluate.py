@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -33,7 +34,13 @@ from hearqa_ai.voice.schemas import VoiceIntent  # noqa: E402
 
 CORPUS = Path(__file__).parent
 PROJECT = "hearqa-489215"
-LOCATION = "us-central1"
+# ⚠️ CONFIGURÁVEL, e não por capricho: os modelos 3.x respondem APENAS em
+# `global` — dão 404 em `us-central1` (medido 2026-12-03). Com a região fixa
+# aqui, este harness não conseguia avaliar justamente os modelos que a gente
+# quer avaliar antes de subir.
+#
+#   VOICE_EVAL_LOCATION=global .venv/bin/python tests/corpus/voice/evaluate.py gemini-3.7-flash
+LOCATION = os.environ.get("VOICE_EVAL_LOCATION", "us-central1")
 
 # What each clip must produce. `artist` is compared case-insensitively but
 # EXACTLY otherwise — "Pinque Floid" is the failure this file exists to catch,

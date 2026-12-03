@@ -146,7 +146,10 @@ def _decode_audio(payload: str) -> bytes:
 async def understand_voice(req: VoiceUnderstandRequest) -> VoiceUnderstandResponse:
     """One utterance in, one structured intent out."""
     settings = get_settings()
-    client = get_vertex_client()
+    # ⚠️ A REGIÃO VEM JUNTO COM O MODELO. `vertex_voice_model_id` é 3.x, e os
+    # 3.x só respondem em `global` — sem esta location o cliente cairia em
+    # `google_region` (us-central1) e daria 404 em TODA chamada de voz.
+    client = get_vertex_client(settings.vertex_voice_location or None)
     audio = _decode_audio(req.audio_base64)
 
     config = GenerateContentConfig(

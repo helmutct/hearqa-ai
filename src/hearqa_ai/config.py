@@ -469,13 +469,16 @@ class Settings(BaseSettings):
         default="gemini-2.5-flash",
         description=(
             "Vertex Gemini model used for video extraction. "
-            "⚠️ AINDA EM 2.5, E NÃO POR ESQUECIMENTO: este cliente usa "
-            "`google_region` (us-central1), e os modelos 3.x dão 404 ali — só "
-            "`locations/global` os serve (medido em hearqa-489215, ver "
-            "`vertex_fallback_location`). Subir o id exige mover a região "
-            "JUNTO, e a região é compartilhada com a voz. Fazer um sem o "
-            "outro quebra em silêncio: o caller cai no fallback e o app "
-            "apenas fica pior, sem erro visível."
+            "⚠️ AINDA EM 2.5 PORQUE NÃO TEM CONSUMIDOR: conferido em "
+            "2026-12-03, NENHUM módulo lê este campo. Quem extraía vídeo era "
+            "o `VideoController` do Java, e a rota não foi migrada — o que "
+            "morreu foi o TRANSPORTE (SQS + S3 + worker), não a capacidade: "
+            "`video/vertex_client.py` está vivo e 6 módulos de IA o usam.\n"
+            "\n"
+            "Subir o id agora seria mexer em config que ninguém lê. Quando a "
+            "rota existir, suba JUNTO com uma `vertex_video_location` própria "
+            "— os 3.x respondem só em `global` e dão 404 em `us-central1` "
+            "(medido), exatamente como foi preciso fazer para a voz."
         ),
     )
     vertex_fallback_model_id: str = Field(
@@ -505,8 +508,19 @@ class Settings(BaseSettings):
             "Video and voice stay on google_region; only this client moves."
         ),
     )
+    vertex_voice_location: str = Field(
+        default="global",
+        description=(
+            "Região do cliente de VOZ, sobrepondo `google_region`. Existe "
+            "porque os modelos 3.x respondem SÓ em `global` e dão 404 em "
+            "`us-central1` — medido em hearqa-489215 (2026-12-03), e de novo "
+            "pelo caminho real: o harness de voz falhou com 404 antes de "
+            "poder medir qualidade. Separada do vídeo de propósito: um pode "
+            "mudar de região sem arrastar o outro."
+        ),
+    )
     vertex_voice_model_id: str = Field(
-        default="gemini-2.5-flash",
+        default="gemini-3.7-flash",
         description=(
             "Vertex Gemini model for voice-command understanding "
             "(POST /v1/voice/understand). SEPARATE from the video model on "
@@ -520,7 +534,13 @@ class Settings(BaseSettings):
             "across the room that the listener must walk over to stop. Flash "
             "returned empty on the same clips. It costs ~3.7x more, which is "
             "$0.71 per 1000 commands instead of $0.19: irrelevant next to "
-            "playing the wrong song."
+            "playing the wrong song.\n"
+            "\n"
+            "SUBIU PARA 3.7 EM 2026-12-03, e MEDIDO, não assumido: "
+            "`tests/corpus/voice/evaluate.py` deu 13/13 com 2.5-flash e "
+            "13/13 com 3.7-flash em `global` — mesma pontuação, nenhum nome "
+            "próprio perdido. O aviso sobre Lite continua valendo: é Flash, "
+            "nunca Lite."
         ),
     )
 
