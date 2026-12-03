@@ -34,6 +34,12 @@ Na ordem:
    `uv add <pacote>` sem versão pega a mais nova, que é a arriscada.
 3. Confira: `python3 scripts/conferir_deps.py` (roda sem rede).
 
+⚠️ **Toda dependência direta é fixada em versão EXATA, com `==`.** O `uv.lock`
+já torna o `uv sync` determinístico; o que o `>=` muda é o dia em que alguém
+resolve de novo — `uv add <outro-pacote>` sobe dentro do specifier e pode
+trazer versão recente demais, desfazendo em silêncio uma escolha medida. Um
+teste falha se um `>=` voltar.
+
 ### 2. A AWS não existe
 
 A conta foi cancelada em 2026-11-01. Não há Lambda, S3, DynamoDB, SQS nem

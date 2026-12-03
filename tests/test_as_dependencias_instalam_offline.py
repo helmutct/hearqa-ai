@@ -130,3 +130,28 @@ def test_a_lista_de_datas_cobre_o_lock_ATUAL(
         f"{len(orfas)} data(s) de pacote que não está mais no lock: "
         f"{orfas[:5]}. Rode `python3 scripts/atualizar_deps_conhecidas.py`."
     )
+
+
+def test_NENHUMA_DEPENDENCIA_FLUTUA() -> None:
+    """Toda dependência direta é fixada em versão EXATA, sem `>=`.
+
+    ⚠️ O LOCK NÃO BASTA, e a diferença só aparece no dia em que alguém
+    resolve de novo: `uv sync` obedece o lock, mas `uv add <pacote>` e
+    `uv lock --upgrade` resolvem dentro do specifier — e um `>=` deixa subir
+    para a versão mais nova, que é exatamente a que falta no espelho offline.
+
+    Fixar faz a escolha durar mais que a sessão em que foi tomada. O preço é
+    que atualizar vira edição explícita, que é o ponto: uma subida de versão
+    passa a ser decisão visível em vez de efeito colateral.
+    """
+    texto = (RAIZ / "pyproject.toml").read_text()
+    bloco = re.search(r"dependencies = \[(.*?)\n\]", texto, re.S)
+    assert bloco, "precondition: o pyproject declara dependências"
+
+    flutuando = re.findall(
+        r'"([a-zA-Z0-9._-]+(?:\[[a-z,]+\])?)(>=|>|~=)([^"]+)"', bloco.group(1)
+    )
+    assert not flutuando, (
+        "estas dependências podem subir sozinhas num resolve — fixe com `==`: "
+        + ", ".join(f"{n}{op}{v}" for n, op, v in flutuando)
+    )

@@ -30,16 +30,16 @@ dependencies = [
     # Cliente do control-room no servidor (alexa/tv.py). Hoje vem transitivo;
     # declarado porque um transitivo some num rebuild e a falha apareceria
     # como ImportError em execução, não na instalação.
-    "websockets>=12",
+    "websockets==16.0",
     # Framework web. Roda sob uvicorn, direto — o adaptador de Lambda que
     # havia aqui morreu com a AWS (cancelada em 2026-11-01).
-    "fastapi>=0.136.3",
-    "uvicorn[standard]>=0.48.0",
+    "fastapi==0.136.3",
+    "uvicorn[standard]==0.48.0",
     # Config + validation
-    "pydantic>=2.13.4",
-    "pydantic-settings>=2.14.1",
+    "pydantic==2.13.4",
+    "pydantic-settings==2.14.1",
     # Observability
-    "structlog>=25.5.0",
+    "structlog==25.5.0",
     # ⚠️ A ÚLTIMA DEPENDÊNCIA DE AWS, e ela custa caro: sozinha arrasta
     # boto3/botocore/aiohttp e companhia — medido, o lock cai de 90 para 71
     # pacotes (−21%) no dia em que ela sair. Cada pacote a menos é uma chance a
@@ -51,27 +51,27 @@ dependencies = [
     #
     # `aws-lambda-powertools` saiu em 2026-12: era CÓDIGO MORTO, um logger que
     # ninguém importava, acrescentando request-id de uma Lambda cancelada.
-    "aioboto3>=15.5.0", # async Bedrock + S3 client
+    "aioboto3==15.5.0", # async Bedrock + S3 client
     # HTTP outbound (Java callbacks)
-    "httpx>=0.28.1",
+    "httpx==0.28.1",
     # Robust charset detection for IPTV M3U/XMLTV feeds (latin-1/cp1252 feeds
     # mislabeled as utf-8 — common in BR/PT/ES EPG — would otherwise mojibake).
-    "charset-normalizer>=3.4.0",
+    "charset-normalizer==3.4.7",
     # numpy still used by RAG (embedding distance math) and a few other
     # callers — kept after the audio-pipeline migration moved
     # smart-turn-v3 + WeSpeaker (the previous ONNX consumers) to the
     # separate hearqa-asr Lambda.
-    "numpy>=2.4.6",
+    "numpy==2.4.6",
     # Cognito JWT validation. Lambda Function URLs don't ship with an
     # API Gateway authorizer, so the Python service validates the bearer
     # JWT itself against the pool's JWKS. The [cryptography] extra pulls
     # in the native RS256 verifier needed for Cognito's signing
     # algorithm.
-    "python-jose[cryptography]>=3.5.0",
+    "python-jose[cryptography]==3.5.0",
     # Speaker-embedding round-trip to the Java backend (Section B
     # diarization). 256-dim float32 vectors msgpack-encoded to ~1.1 KB,
     # base64'd for the JSON body. Pure-Python wheel, ~30 KB.
-    "msgpack>=1.1.2",
+    "msgpack==1.1.2",
     # PydanticAI — type-safe LLM agents with structured outputs. Used
     # for every non-streaming Bedrock call (category classify, OCR,
     # summary, video). Wraps Anthropic tool_use so structured outputs
@@ -86,13 +86,13 @@ dependencies = [
     # at a version that satisfies its own constraint; PydanticAI's
     # BedrockConverseModel works with any boto3 >= 1.34 (Bedrock
     # converse API), so the version aioboto3 picks is fine.
-    "pydantic-ai-slim>=1.104.0",
+    "pydantic-ai-slim==1.104.0",
     # Official Anthropic Python SDK — used SOLELY for exact Claude
     # tokenization via anthropic.Anthropic().count_tokens(). Replaces
     # the 4-char-per-token heuristic that drifts 10-30 % near the
     # 6 000-token cap. We do NOT use it to call Bedrock — aioboto3
     # stays the path.
-    "anthropic>=0.105.2",
+    "anthropic==0.105.2",
     # Google Gen AI SDK — Vertex Gemini 2.5 Flash for video extraction
     # (A4 migration from the deleted Java VideoAnalysisService).
     # google-auth ships the ExternalAccountCredentials path the Java
@@ -100,25 +100,25 @@ dependencies = [
     # auth chain in Python so the Python Lambda's AWS IAM credentials
     # are exchanged for a GCP STS token without any service-account
     # key JSON living anywhere.
-    "google-genai>=1.40.0",
-    "google-auth>=2.38.0",
+    "google-genai==2.7.0",
+    "google-auth==2.53.0",
     # rank-bm25 — pure-Python BM25 ranker used by D4's hybrid
     # retrieval. Tiny dep (~10 KB), no transitive footprint.
     # Builds the per-query index in-memory from the user's chunks
     # — at current scale (< 1000 chunks/user) this is ~10ms which
     # is well below the embedding + DDB round-trip costs.
-    "rank-bm25>=0.2.2",
-    "groq>=0.11",
+    "rank-bm25==0.2.2",
+    "groq==1.6.0",
 ]
 
 [dependency-groups]
 dev = [
-    "pytest>=9.0.3",
-    "pytest-asyncio>=1.4.0",
-    "pytest-cov>=7.1.0",
-    "ruff>=0.15.15",
-    "pyright>=1.1.409",
-    "pytest-xdist>=3.8.0",
+    "pytest==9.0.3",
+    "pytest-asyncio==1.4.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.15.15",
+    "pyright==1.1.409",
+    "pytest-xdist==3.8.0",
 ]
 
 [build-system]
