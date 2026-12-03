@@ -9192,3 +9192,41 @@ republicar um número à mão no JSON, que é a guarda a virar enfeite.
 (`_decode_video` 4/4, `_check_media_type` 1/1) e **um mutante à mão** —
 `if normalizado not in ALLOWED_VIDEO_TYPES:` → `if False:` mata 3 testes, que é
 a parte que o `mutar.py` não cobre porque não é chamada. Suíte: 2291 passam.
+
+### §4.113 — a auditoria de §4.112: dois defeitos que só uma chamada de verdade mostra
+
+Os schemas, o agente, o contrato publicado e 16 testes de unidade estavam todos
+verdes. Dois defeitos sobreviveram a tudo isso, e cada um foi achado por uma
+execução real, não por uma asserção.
+
+**1. A rota devolvia 422 para o corpo que o cliente manda.** Os campos usavam
+`serialization_alias`, que só vale na SAÍDA. O cliente posta
+`{videoBase64, mediaType}`; na entrada o único nome aceito continuava
+`video_base64`. O padrão certo é o do `multi_image/schemas.py`: `alias` +
+`populate_by_name=True` no PEDIDO (aceita as duas grafias), `serialization_alias`
+na RESPOSTA.
+
+Por que nada pegou: o typecheck das duas pontas não vê o fio, e **o contrato
+publicado também não** — ele compara NOMES, e os nomes batiam. Quem achou foi um
+`TestClient.post` com o corpo literal do cliente. Daí a classe
+`TestARotaDeVerdade`: o fio, não o agente.
+
+**2. Um rótulo inválido respondia 503 em vez de 400.** `analyze_video`
+construía o cliente do Vertex ANTES de validar, então numa máquina sem
+`GOOGLE_PROJECT_ID` um `video/x-matroska` devolvia *"Vertex AI is not
+configured"* — o erro de quem chamou vestido de queda do servidor, que manda o
+usuário esperar por um problema que é dele e não vai passar.
+
+Escondeu-se no desenvolvimento porque o `.env` local tem a variável. **Quem
+achou foi a suíte rodando DENTRO DO PACOTE** (`empacotar.sh` extrai o zip e roda
+lá), que não tem `.env` — o mesmo ambiente do revisor. A regra que fica: o que
+o pedido traz se julga com o pedido, e nada do que o pedido traz depende de
+haver upstream.
+
+O teste que prende isso simula a ausência da credencial com
+`mock.patch.dict` + `get_settings.cache_clear()`, em vez de depender de o
+ambiente ter ou não `.env`: um teste que só falha em metade das máquinas não
+prende nada. Confirmado por mutação — revertendo a ordem, ele fica vermelho
+numa máquina COM `.env`.
+
+Suíte: 2299 no motor, 233 no site, 24 só no vídeo.

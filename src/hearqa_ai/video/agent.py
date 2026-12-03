@@ -78,12 +78,23 @@ async def analyze_video(req: VideoAnalyzeRequest) -> VideoAnalyzeResponse:
     """Um clipe entra, um texto sai."""
     settings = get_settings()
 
+    # ⚠️ VALIDAR ANTES DE TOCAR NO UPSTREAM, e a ordem é o conserto de um
+    # defeito real: o cliente do Vertex era construído primeiro, então numa
+    # máquina SEM credencial um rótulo inválido respondia **503 "Vertex AI is
+    # not configured"** em vez de **400 "video/... is not supported"** — o erro
+    # de quem chamou, relatado como queda do servidor. Passou escondido no
+    # desenvolvimento porque o `.env` local tem `GOOGLE_PROJECT_ID`; quem achou
+    # foi a suíte rodando dentro do pacote, que não tem `.env`.
+    #
+    # Vale como regra, não só aqui: o que o pedido traz se julga com o pedido,
+    # e nada do que o pedido traz depende de haver upstream.
+    media_type = _check_media_type(req.media_type)
+    video = _decode_video(req.video_base64)
+
     # ⚠️ A REGIÃO VEM JUNTO COM O MODELO, como na voz: os modelos 3.x só
     # respondem em `global` e dão 404 em `us-central1` (medido em
     # hearqa-489215). Sem esta location o cliente cairia em `google_region`.
     client = get_vertex_client(settings.vertex_video_location or None)
-    media_type = _check_media_type(req.media_type)
-    video = _decode_video(req.video_base64)
 
     content = Content(
         # O role explícito não é cerimônia: omiti-lo devolve 400. A mesma

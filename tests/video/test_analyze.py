@@ -20,6 +20,7 @@ que o corpus faz, não um teste de unidade com um MP4 sintético.
 from __future__ import annotations
 
 import base64
+import os
 from unittest import mock
 
 import pytest
@@ -230,3 +231,30 @@ class TestARotaDeVerdade:
     def test_sem_clipe_e_recusado_pelo_schema(self) -> None:
         # Aqui sim 422: falta um campo obrigatório, então nem chega à rota.
         assert self._cliente().post("/v1/video/analyze", json={}).status_code == 422
+
+    def test_UM_ROTULO_RUIM_NAO_VIRA_QUEDA_DO_SERVIDOR(self) -> None:
+        # ⚠️ ACHADO PELA SUÍTE RODANDO DENTRO DO PACOTE, que não tem `.env`.
+        # O cliente do Vertex era construído ANTES da validação, então sem
+        # `GOOGLE_PROJECT_ID` um rótulo inválido respondia 503 "Vertex AI is
+        # not configured" — o erro de quem chamou vestido de queda do servidor,
+        # que manda o usuário esperar por um problema que é dele e não passa.
+        #
+        # Simula a máquina sem credencial EXPLICITAMENTE, em vez de depender de
+        # o ambiente ter ou não `.env`: um teste que só falha em metade das
+        # máquinas não prende nada.
+        from hearqa_ai.config import get_settings
+
+        get_settings.cache_clear()
+        with mock.patch.dict(os.environ, {"GOOGLE_PROJECT_ID": ""}, clear=False):
+            try:
+                r = self._cliente().post(
+                    "/v1/video/analyze",
+                    json={"videoBase64": self._clipe(), "mediaType": "video/x-matroska"},
+                )
+            finally:
+                get_settings.cache_clear()
+
+        assert r.status_code == 400, (
+            f"sem credencial, um rótulo inválido devolveu {r.status_code} — "
+            "a validação do pedido tem de vir antes do upstream"
+        )
