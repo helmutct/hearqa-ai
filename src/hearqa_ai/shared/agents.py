@@ -120,7 +120,7 @@ def _build_model(provider: str, model_id: str) -> Any:
         # autenticação. Sem AWS ele cai em application-default credentials
         # (`gcloud auth application-default login`), que é o caminho local.
         #
-        # MEDIDO em 2026-11-21, projeto `hearqa-489215`: `gemini-2.5-flash`
+        # MEDIDO em 2026-11-21, no projeto real: `gemini-2.5-flash`
         # responde em `global` e em `us-central1`; `gemini-3.7-flash` responde
         # em `global`. E na pergunta que o Groq errava — "Xangai - Pequenina",
         # canal `Kuarup Produtora` — o Gemini devolve `Xangai` (o artista) e o

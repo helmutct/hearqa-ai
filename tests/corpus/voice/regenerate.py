@@ -1,4 +1,5 @@
-import asyncio, base64, sys, wave
+import asyncio
+import os, base64, sys, wave
 from pathlib import Path
 from google.genai import Client
 from google.genai.types import Content, GenerateContentConfig, Part, SpeechConfig, VoiceConfig, PrebuiltVoiceConfig
@@ -14,7 +15,13 @@ CLIPS = [
 ]
 
 async def main():
-    client = Client(vertexai=True, project="hearqa-489215", location="us-central1")
+    # ⚠️ O PROJETO VEM DO AMBIENTE, não fica no código: um id de projeto GCP
+    # não autentica nada, mas IDENTIFICA a conta de quem publica — e este repo
+    # é público. Quem roda isto já tem `GOOGLE_PROJECT_ID` no `.env`.
+    projeto = os.environ.get("GOOGLE_PROJECT_ID")
+    if not projeto:
+        raise SystemExit("defina GOOGLE_PROJECT_ID (veja .env.example)")
+    client = Client(vertexai=True, project=projeto, location="us-central1")
     for name, text, voice in CLIPS:
         try:
             r = await asyncio.to_thread(

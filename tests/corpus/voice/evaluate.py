@@ -33,7 +33,9 @@ from hearqa_ai.voice.agent import _PROMPT  # noqa: E402
 from hearqa_ai.voice.schemas import VoiceIntent  # noqa: E402
 
 CORPUS = Path(__file__).parent
-PROJECT = "hearqa-489215"
+# ⚠️ DO AMBIENTE, não do código: um id de projeto GCP não autentica nada,
+# mas IDENTIFICA a conta de quem publica — e este repo é público.
+PROJECT = os.environ.get("GOOGLE_PROJECT_ID", "")
 # ⚠️ CONFIGURÁVEL, e não por capricho: os modelos 3.x respondem APENAS em
 # `global` — dão 404 em `us-central1` (medido 2026-12-03). Com a região fixa
 # aqui, este harness não conseguia avaliar justamente os modelos que a gente

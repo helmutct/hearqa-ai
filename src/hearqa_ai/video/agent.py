@@ -93,7 +93,7 @@ async def analyze_video(req: VideoAnalyzeRequest) -> VideoAnalyzeResponse:
 
     # ⚠️ A REGIÃO VEM JUNTO COM O MODELO, como na voz: os modelos 3.x só
     # respondem em `global` e dão 404 em `us-central1` (medido em
-    # hearqa-489215). Sem esta location o cliente cairia em `google_region`.
+    # no projeto real). Sem esta location o cliente cairia em `google_region`.
     client = get_vertex_client(settings.vertex_video_location or None)
 
     content = Content(

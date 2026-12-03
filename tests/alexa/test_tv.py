@@ -28,7 +28,7 @@ class TestTheRoomIdMatchesTheReceiver:
             ("founder@example.com", "1bd7fq1"),
             ("a", "1r9wi7g"),
             ("", "ztntfp"),
-            ("helmut@hearqa.com", "rk9l11"),
+            ("owner@hearqa.com", "yvv5xt"),
             ("josé@exemplo.com.br", "1wbvqzx"),   # non-ASCII: charCodeAt vs ord
             ("ZZZ", "bms3p9"),
             ("test@test.test", "yftfez"),

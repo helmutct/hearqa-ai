@@ -170,7 +170,7 @@ class Settings(BaseSettings):
 
     # O modelo do Gemini para a classificação (tier-1 e juiz). SEPARADO dos
     # ids de vídeo e voz de propósito: os três workloads são bumpáveis sem se
-    # tocarem. MEDIDO em `hearqa-489215`: 2.5-flash responde em `global` e em
+    # tocarem. MEDIDO no projeto real: 2.5-flash responde em `global` e em
     # `us-central1`; 3.7-flash só em `global`.
     #
     # ⚠️ SUBIU PARA 3.7 PORQUE `gemini_location` JÁ É `global` — a condição que
@@ -470,7 +470,7 @@ class Settings(BaseSettings):
         description=(
             "Região do cliente de VÍDEO, sobrepondo `google_region`. Mesma "
             "razão da voz: os 3.x respondem SÓ em `global` e dão 404 em "
-            "`us-central1` (medido em hearqa-489215, 2026-12-03). Separada da "
+            "`us-central1` (medido no projeto real, 2026-12-03). Separada da "
             "voz de propósito — um pode mudar de região sem arrastar o outro."
         ),
     )
@@ -510,7 +510,7 @@ class Settings(BaseSettings):
             "Vertex region for the FALLBACK client, overriding google_region. "
             "Not cosmetic: model availability is per-region, and the newer "
             "Gemini releases are served only from `global`. Measured on "
-            "hearqa-489215 — 3.8/3.7/3.6/3.5-flash and 3.5-flash-lite all "
+            "no projeto real — 3.8/3.7/3.6/3.5-flash and 3.5-flash-lite all "
             "answer on locations/global and ALL 404 on us-central1, while "
             "2.5-flash answers on both. The id also takes DOTS, not hyphens "
             "(gemini-3.7-flash, never gemini-3-7-flash, which 404s). "
@@ -522,7 +522,7 @@ class Settings(BaseSettings):
         description=(
             "Região do cliente de VOZ, sobrepondo `google_region`. Existe "
             "porque os modelos 3.x respondem SÓ em `global` e dão 404 em "
-            "`us-central1` — medido em hearqa-489215 (2026-12-03), e de novo "
+            "`us-central1` — medido no projeto real (2026-12-03), e de novo "
             "pelo caminho real: o harness de voz falhou com 404 antes de "
             "poder medir qualidade. Separada do vídeo de propósito: um pode "
             "mudar de região sem arrastar o outro."
