@@ -1,0 +1,31 @@
+# Varredura de segredo. Roda no CI (.github/workflows/tests.yml) e no
+# .githooks/pre-push.
+#
+# Existe porque a auditoria de abertura do código (2026-12) foi feita à mão e
+# não se repete sozinha: chave de API nenhuma chegou ao histórico, e o controle
+# que mantém isso verdadeiro é este arquivo, não a memória de quem commita.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Falsos positivos confirmados um por um em 2026-12"
+
+paths = [
+  '''node_modules''',
+  '''\.next/''',
+  '''package-lock\.json$''',
+  '''uv\.lock$''',
+  # Modelos ONNX/WASM: binário de terceiro, alta entropia por natureza.
+  ]
+
+# Estes casam o VALOR que o gitleaks extraiu (campo `Secret`), não a linha.
+regexes = [
+  # Nomes de chave de localStorage, versionados com `-vN` — rótulo, não credencial.
+  '''^hearqa-[a-z-]+-v\d+$''',
+  # Token de cliente Paddle de SANDBOX: `NEXT_PUBLIC_*` é embutido no bundle
+  # estático, logo público por construção, e `test_` é o prefixo de sandbox.
+  '''^test_[a-f0-9]{20,}$''',
+  # getSecret(..., "nome_do_segredo") passa o NOME do segredo, nunca o valor.
+  '''^ga4_measurement_id$''',
+]
