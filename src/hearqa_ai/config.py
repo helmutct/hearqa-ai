@@ -172,7 +172,13 @@ class Settings(BaseSettings):
     # ids de vídeo e voz de propósito: os três workloads são bumpáveis sem se
     # tocarem. MEDIDO em `hearqa-489215`: 2.5-flash responde em `global` e em
     # `us-central1`; 3.7-flash só em `global`.
-    gemini_model_id: str = "gemini-2.5-flash"
+    #
+    # ⚠️ SUBIU PARA 3.7 PORQUE `gemini_location` JÁ É `global` — a condição que
+    # a medição acima exige. Os ids de VÍDEO e VOZ continuam em 2.5 de
+    # propósito: eles usam `google_region` (`us-central1`), onde 3.x dá 404.
+    # Subi-los exige mover a região junto, e isso precisa de medição com
+    # credencial Vertex — ver a nota em `vertex_video_model_id`.
+    gemini_model_id: str = "gemini-3.7-flash"
 
     # A região do cliente de classificação. Vazio = usa `google_region`.
     # `global` é onde os modelos mais novos são servidos.
@@ -461,7 +467,16 @@ class Settings(BaseSettings):
     )
     vertex_video_model_id: str = Field(
         default="gemini-2.5-flash",
-        description="Vertex Gemini model used for video extraction.",
+        description=(
+            "Vertex Gemini model used for video extraction. "
+            "⚠️ AINDA EM 2.5, E NÃO POR ESQUECIMENTO: este cliente usa "
+            "`google_region` (us-central1), e os modelos 3.x dão 404 ali — só "
+            "`locations/global` os serve (medido em hearqa-489215, ver "
+            "`vertex_fallback_location`). Subir o id exige mover a região "
+            "JUNTO, e a região é compartilhada com a voz. Fazer um sem o "
+            "outro quebra em silêncio: o caller cai no fallback e o app "
+            "apenas fica pior, sem erro visível."
+        ),
     )
     vertex_fallback_model_id: str = Field(
         default="gemini-3.7-flash",
