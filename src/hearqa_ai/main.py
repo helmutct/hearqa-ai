@@ -60,77 +60,25 @@ log = get_logger(__name__)
 
 
 def _assert_required_env_vars(settings) -> None:
-    """Fail-fast env-var validation (Track 4.2).
+    """Guarda de arranque — hoje sem nada para guardar.
 
-    Lambda containers degrade silently when critical env vars are
-    missing — every per-request RAG / S3 / DDB call falls through to
-    pydantic defaults (which may be invalid bucket names, localhost
-    URLs, etc.) and emits cryptic 4xx/5xx errors deep in the call
-    stack. Better to fail at cold-start with a clear CRITICAL log line
-    than to look healthy and silently drop traffic.
+    ⚠️ ESVAZIADA EM 2026-12, e isto não é esquecimento. Ela exigia
+    `SESSION_UPLOADS_BUCKET`, `LIBRARY_BUCKET`, `BEDROCK_PRIMARY_MODEL_ID`,
+    `CLOUDFRONT_ORIGIN_SECRET` e `GOOGLE_WORKLOAD_IDENTITY_PROVIDER` — todos
+    de uma infra que foi cancelada: não há Lambda, nem S3, nem CloudFront,
+    nem terraform. Também ramificava em `AWS_LAMBDA_FUNCTION_NAME` para
+    distinguir a API de um `hearqa-video-worker` que já não existia na árvore
+    quando o Java saiu.
 
-    We check by inspecting the resolved ``settings`` rather than
-    ``os.environ`` directly so the same gate works for prod (env vars
-    set) and tests / local dev (pydantic ``Field(default=...)`` values
-    that the test config flips into something sensible).
+    A ideia continua certa — falhar no arranque é melhor que parecer saudável
+    e derrubar tráfego em silêncio. Por isso o gancho FICA, vazio, em vez de
+    ser apagado: quando houver uma variável de verdade sem a qual o serviço
+    não funciona, ela entra aqui.
 
-    Skipped in non-prod to keep ``uv run pytest`` and ``uv run uvicorn
-    main:app`` working without a full env scaffold.
+    Continua sem efeito fora de `prod`, como antes.
     """
     if settings.service_environment != "prod":
         return
-
-    # Same image runs as both the API surface (`hearqa-ai`) and the
-    # SQS-driven video worker (`hearqa-video-worker`). The two have
-    # disjoint runtime requirements: only the video worker touches the
-    # S3 buckets, and only the API touches Bedrock. Gate per-function
-    # via AWS_LAMBDA_FUNCTION_NAME so a missing bucket on the API
-    # doesn't fail-fast a function that never uses it.
-    import os
-    fn_name = os.environ.get("AWS_LAMBDA_FUNCTION_NAME", "")
-    is_video_worker = "video-worker" in fn_name
-    is_api = (fn_name == "" or "video-worker" not in fn_name)
-
-    missing: list[str] = []
-
-    if is_video_worker:
-        if not settings.session_uploads_bucket:
-            missing.append("SESSION_UPLOADS_BUCKET")
-        if not settings.library_bucket:
-            missing.append("LIBRARY_BUCKET")
-    if is_api and not settings.bedrock_primary_model_id:
-        missing.append("BEDROCK_PRIMARY_MODEL_ID")
-    # Soft-required: log a warning rather than hard-fail when these are
-    # missing. Older terraform configs may not set them; the service
-    # still mostly works.
-    soft_missing: list[str] = []
-    if not getattr(settings, "cloudfront_origin_secret", ""):
-        soft_missing.append("CLOUDFRONT_ORIGIN_SECRET")
-    if not getattr(settings, "google_workload_identity_provider", ""):
-        soft_missing.append("GOOGLE_WORKLOAD_IDENTITY_PROVIDER")
-
-    if soft_missing:
-        log.warning(
-            "env_validation_soft_missing",
-            variables=soft_missing,
-            advice=(
-                "Set these env vars in terraform for full production "
-                "behaviour (origin verify + Vertex AI access)."
-            ),
-        )
-
-    if missing:
-        log.critical(
-            "env_validation_failed",
-            missing=missing,
-            service=settings.service_name,
-            environment=settings.service_environment,
-        )
-        raise RuntimeError(
-            "Lambda startup blocked: missing required env vars in prod: "
-            + ", ".join(missing)
-        )
-
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
