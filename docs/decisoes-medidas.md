@@ -9230,3 +9230,40 @@ prende nada. Confirmado por mutação — revertendo a ordem, ele fica vermelho
 numa máquina COM `.env`.
 
 Suíte: 2299 no motor, 233 no site, 24 só no vídeo.
+
+### §4.114 — o PDF não precisa de dependência nova (e isso remove o risco do mirror)
+
+**O problema.** A tarefa da biblioteca precisa extrair texto de PDF. A saída
+óbvia é `uv add pymupdf` — e é exatamente onde a tarefa do Alignerr pode morrer
+no turno 1: o sandbox deles não tem internet, instala de um mirror que (pelo
+próprio doc) *"não tem versões com menos de ~2 semanas"*, e com lockfile UMA
+versão faltando trava o `uv sync` inteiro.
+
+Medido no PyPI em 2026-12-03, as últimas versões estavam TODAS dentro da janela
+de risco: `pymupdf` 2.2 (8 dias), `pdfplumber` 0.11.11 (12 dias), `pypdf` 7.2.0
+(7 dias).
+
+**A saída que não é contorno.** O motor já manda bytes inline ao Gemini
+(`Part.from_bytes`, usado por vídeo, áudio e imagem) e `google-genai` JÁ ESTÁ
+no lock. Sondado ao vivo com um PDF escrito à mão (596 bytes, sem biblioteca
+nenhuma, só a stdlib):
+
+    application/pdf inline → HTTP 200 em 2,2 s
+    "transcribe every word" → devolveu `HEARQA PDF PROBE 4729`, exato
+
+**Por que isto é melhor, e não só mais barato.** `PyMuPDF` lê a CAMADA DE
+TEXTO: num PDF escaneado devolve vazio — a armadilha já registrada em
+`library/router.py` (o Textract fazia OCR; trocar por PyMuPDF é mudar de motor,
+não portar). O Gemini faz OCR. A rota sem dependência nova é também a que não
+tem o buraco de qualidade.
+
+**O custo que aparece em troca**, e que não se esconde: cada PDF vira chamada
+paga e sobe inteiro inline, então há teto de tamanho (mesmo raciocínio do vídeo
+em §4.112) e latência por documento. PyMuPDF é local e grátis. A escolha honesta
+é híbrida — camada de texto local primeiro, modelo quando ela vier vazia — mas
+isso é decisão de quem implementa, e agora pode ser tomada com os dois números
+na mesa em vez de por omissão.
+
+**Se ainda assim quiser a biblioteca local**, as versões seguras medidas no
+mesmo dia: `pymupdf==2.0` (45 dias) ou `pdfplumber==0.11.10` (171 dias). Diga a
+versão no prompt — `uv add` sem pin pega a última, que é a arriscada.
