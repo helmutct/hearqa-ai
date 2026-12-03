@@ -9140,3 +9140,55 @@ na mesma (o Android suspende a WebView — está documentado em
 `selectAdapter` é a guarda que garante que *"não há caminho, presente ou
 futuro, onde um envelope do YouTube chega à reprodução nativa"*; apagar os
 ramos tira a guarda. E `api.ts` ainda importa `getAccessTokenOrNull`.
+
+### §4.112 — o vídeo volta a ter rota, e são quatro passos a menos
+
+**O que se mediu.** Se `gemini-3.7-flash` aceita vídeo **inline** em
+`locations/global`, nos dois formatos que o cliente grava de verdade.
+
+Clipe construído para a resposta ser **verificável**, não plausível: 48 frames,
+2,00 s, vermelho no primeiro segundo e azul no segundo. Pergunta: *"what colour
+is shown first, and what colour does it change to?"*
+
+| formato | codec | HTTP | tempo | resposta |
+|---|---|---|---|---|
+| `video/mp4` | h264 | **200** | 2,22 s | "Red is shown first, and it changes to blue." |
+| `video/webm` | vp9 | **200** | 1,58 s | "It starts as red and changes to blue." |
+
+Ambos certos. O 400 *"The provided file is malformed or corrupted"* que tinha
+aparecido antes era o MP4 sintético inválido, não recusa de mime type — a
+mensagem não distingue as duas coisas, e foi por isso que precisou de um clipe
+encodado a sério (PyAV; o `ffmpeg` do homebrew está quebrado, linka
+`libx265.215` e a Cellar tem `.217`).
+
+**O que mudou por causa disto.** `POST /v1/video/analyze` — **uma** rota
+síncrona onde havia quatro passos (`prepare-upload` → PUT no S3 → `analyze`
+(202) → poll do job). Cada passo do desenho antigo era contorno de um limite
+que **acabou**: a Lambda morria em 15 min (daí a fila SQS), o clipe não cabia
+no corpo do API Gateway (daí o S3 presigned), o poll era consequência do 202, e
+o `sessionId` existia porque a cota de vídeo era cobrada por sessão. Não há
+Lambda, não há Java, o worker já não estava na árvore, e a cobrança saiu em
+2026-12. O motor responde em ~2 s — menos do que o primeiro `sleep(2000)` do
+poll antigo levava para fazer a *primeira* pergunta.
+
+`vertex_video_model_id` subiu 2.5 → 3.7 **agora**, não antes: a própria
+descrição do campo dizia *"subir o id agora seria mexer em config que ninguém
+lê"*, e mandava subir "junto com uma `vertex_video_location` própria" quando a
+rota existisse. As duas coisas aconteceram no mesmo commit. A região é
+separada da voz de propósito: um pode mudar sem arrastar o outro.
+
+**O teto que o teste pegou.** `MAX_VIDEO_BASE64_LEN` estava escrito
+`20_000_000`, por parecer redondo. O cliente corta em 15 MiB de **arquivo**
+(`MAX_SIZE_MB`) e base64 infla 4/3 → 20.971.520 caracteres: o teto do servidor
+ficava **abaixo** do do cliente, e os clipes que o cliente julgou válidos eram
+recusados **depois de subirem inteiros**. Agora é derivado
+(`(MAX_VIDEO_BYTES + 2) // 3 * 4`) e o teste compara as duas constantes em vez
+de repetir a conta. Isto obrigou `scripts/gera_contrato.py` a avaliar
+constantes pelo **AST** em vez de casar um literal com regex — um teto
+derivado devolvia `None` e derrubava o gerador, e a saída preguiçosa seria
+republicar um número à mão no JSON, que é a guarda a virar enfeite.
+
+**Prova.** 16 testes novos; 5 mutantes de chamada mortos
+(`_decode_video` 4/4, `_check_media_type` 1/1) e **um mutante à mão** —
+`if normalizado not in ALLOWED_VIDEO_TYPES:` → `if False:` mata 3 testes, que é
+a parte que o `mutar.py` não cobre porque não é chamada. Suíte: 2291 passam.

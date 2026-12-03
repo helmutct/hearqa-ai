@@ -27,6 +27,7 @@ pacote do motor.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import pathlib
 import re
@@ -42,6 +43,83 @@ def _corpo_da_classe(fonte: str, nome: str) -> str:
     resto = fonte[i:]
     fim = re.search(r"\nclass [A-Za-z]", resto)
     return resto[: fim.start()] if fim else resto
+
+
+def sem_comentarios(fonte: str) -> str:
+    """O código, sem as linhas de comentário.
+
+    ⚠️ NECESSÁRIO: o comentário que explica um conserto CITA o código antigo.
+    O router da voz escreve `Depends(get_user_sub)` ao contar como era antes, e
+    um `re.search` no arquivo cru acusaria justamente o código certo — exigindo
+    apagar a explicação para o gate ficar verde.
+    """
+    return "\n".join(
+        linha for linha in fonte.split("\n") if not linha.strip().startswith("#")
+    )
+
+
+def constante_int(fonte: str, nome: str) -> int:
+    """O valor de uma constante inteira de módulo, mesmo que seja uma CONTA.
+
+    ⚠️ NÃO É UM REGEX DE LITERAL, e já foi: `MAX_VIDEO_BASE64_LEN` passou a ser
+    derivado de `MAX_VIDEO_BYTES` (`(n + 2) // 3 * 4`) justamente porque digitar
+    o número redondo pôs o teto do servidor abaixo do do cliente. Um regex de
+    dígitos devolvia `None` e derrubava o gerador — e a saída preguiçosa seria
+    republicar um literal no JSON, que é a guarda virando enfeite.
+
+    Avalia pelo AST, sem `eval`: só int, nome de constante já lida e as quatro
+    operações. Qualquer outra coisa levanta, porque um contrato publicado não
+    pode depender de adivinhação.
+    """
+    arvore = ast.parse(fonte)
+    conhecidos: dict[str, int] = {}
+
+    def valor(no: ast.expr) -> int:
+        if isinstance(no, ast.Constant) and isinstance(no.value, int):
+            return no.value
+        if isinstance(no, ast.Name):
+            return conhecidos[no.id]
+        if isinstance(no, ast.BinOp):
+            e, d = valor(no.left), valor(no.right)
+            if isinstance(no.op, ast.Add):
+                return e + d
+            if isinstance(no.op, ast.Sub):
+                return e - d
+            if isinstance(no.op, ast.Mult):
+                return e * d
+            if isinstance(no.op, ast.FloorDiv):
+                return e // d
+        raise ValueError(f"{nome}: expressão não suportada ({ast.dump(no)[:60]})")
+
+    # Em ordem de arquivo, para que a constante derivada veja a que a precede.
+    for no in arvore.body:
+        if not isinstance(no, ast.Assign) or len(no.targets) != 1:
+            continue
+        alvo = no.targets[0]
+        if not isinstance(alvo, ast.Name):
+            continue
+        try:
+            conhecidos[alvo.id] = valor(no.value)
+        except (ValueError, KeyError):
+            continue  # não é constante inteira; não é problema nosso
+
+    if nome not in conhecidos:
+        raise ValueError(f"{nome} não encontrado como constante inteira")
+    return conhecidos[nome]
+
+
+def _corpo_do_frozenset(fonte: str, nome: str) -> str:
+    """O trecho entre os parênteses de um `NOME = frozenset({...})`.
+
+    Delimitado de propósito, em vez de varrer o arquivo inteiro: o módulo tem
+    outros literais `"video/..."` — a descrição do campo `media_type` cita
+    `video/mp4` em prosa. Um regex solto leria a prosa como item da lista, que
+    é exatamente o defeito que o gate do envelope já teve uma vez.
+    """
+    i = fonte.index(f"{nome} = frozenset(")
+    resto = fonte[i:]
+    fim = resto.index("})")
+    return resto[: fim + 2]
 
 
 def campos_obrigatorios(fonte: str, classe: str) -> list[str]:
@@ -115,9 +193,7 @@ def verbos_do_intent(fonte: str) -> list[str]:
     bloco = re.search(r"verb:\s*str[\s\S]{0,900}?\n {4}\)", corpo)
     if not bloco:
         raise SystemExit("não achei o campo `verb` de VoiceIntent")
-    sem_comentario = "\n".join(
-        l for l in bloco.group(0).split("\n") if not l.strip().startswith("#")
-    )
+    sem_comentario = sem_comentarios(bloco.group(0))
     texto = "".join(re.findall(r'"([^"]*)"', sem_comentario))
     frase = re.search(r"transport action:\s*([a-z, ]+?)\.", texto)
     if not frase:
@@ -132,6 +208,8 @@ def monta() -> dict:
     home = (src / "home" / "schemas.py").read_text()
     voz_schemas = (src / "voice" / "schemas.py").read_text()
     voz_router = (src / "voice" / "router.py").read_text()
+    video_schemas = (src / "video" / "schemas.py").read_text()
+    video_router = (src / "video" / "router.py").read_text()
 
     return {
         "_": (
@@ -181,10 +259,7 @@ def monta() -> dict:
             # réguas diferentes para a mesma coisa. Se o teto do cliente
             # ultrapassar este, falham exatamente os comandos MAIS LONGOS, que
             # são os que mais importam acertar.
-            "maxAudioBase64": int(
-                re.search(r"MAX_AUDIO_BASE64_LEN\s*=\s*([\d_]+)", voz_schemas)
-                .group(1).replace("_", "")
-            ),
+            "maxAudioBase64": constante_int(voz_schemas, "MAX_AUDIO_BASE64_LEN"),
             # ⚠️ A VOZ NÃO EXIGE CONTA, e isso é propriedade de PRODUTO: com
             # `Depends(get_user_sub)` a rota levanta 401 e a palavra "Adi" para
             # de funcionar inclusive dentro do APK. Publicado para que o cliente
@@ -195,13 +270,46 @@ def monta() -> dict:
             # lesse o arquivo cru acusaria o código certo.
             "exigeConta": bool(re.search(
                 r"Depends\(get_user_sub\s*\)",
-                "\n".join(l for l in voz_router.split("\n")
-                          if not l.strip().startswith("#")),
+                sem_comentarios(voz_router),
             )),
             "ondeNoMotor": "src/hearqa_ai/voice/router.py",
             "schemasObrigatorios": {
                 nome: campos_obrigatorios(voz_schemas, nome)
                 for nome in sorted(set(re.findall(r"class (\w+)\(BaseModel\)", voz_schemas)))
+            },
+        },
+        "video": {
+            "rotas": sorted(set(re.findall(
+                r'@router\.\w+\(\s*\n?\s*"([^"]+)"', video_router
+            ))),
+            # O teto em CARACTERES DE BASE64, que não é o teto do arquivo: o
+            # cliente mede o clipe em BYTES e em SEGUNDOS, o servidor mede a
+            # string codificada, e base64 infla ~33%. Um cliente que comparasse
+            # o seu limite de bytes com este número deixaria passar um clipe que
+            # o servidor recusa — e a recusa chega DEPOIS do upload inteiro.
+            "maxVideoBase64": constante_int(video_schemas, "MAX_VIDEO_BASE64_LEN"),
+            # ⚠️ O ALLOWLIST É LITERAL, e o cliente NÃO pode mandar o que o
+            # `MediaRecorder` lhe dá: ele produz `video/webm;codecs=vp9,opus`, e
+            # com os codecs o rótulo não bate com nenhum destes. Quem normaliza
+            # é o cliente (corta no `;`); publicar a lista é o que permite ao
+            # teste dele provar que normalizou para um valor que existe aqui.
+            "tiposAceitos": sorted(set(re.findall(
+                r'"(video/[a-z0-9.+-]+)"',
+                _corpo_do_frozenset(video_schemas, "ALLOWED_VIDEO_TYPES"),
+            ))),
+            # Mesma propriedade de produto que a voz, e pela mesma razão: o
+            # portal chama por `userPost`, e um `Depends(get_user_sub)` aqui
+            # transformaria "analisar um clipe" em 401 para quem não assinou.
+            # Lido SEM COMENTÁRIOS — a docstring do router CITA
+            # `get_user_sub_or_anon` ao explicar a escolha.
+            "exigeConta": bool(re.search(
+                r"Depends\(get_user_sub\s*\)",
+                sem_comentarios(video_router),
+            )),
+            "ondeNoMotor": "src/hearqa_ai/video/router.py",
+            "schemasObrigatorios": {
+                nome: campos_obrigatorios(video_schemas, nome)
+                for nome in sorted(set(re.findall(r"class (\w+)\(BaseModel\)", video_schemas)))
             },
         },
     }

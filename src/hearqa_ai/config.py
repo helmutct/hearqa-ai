@@ -465,20 +465,29 @@ class Settings(BaseSettings):
         default="",
         description="GCP SA the WIF flow impersonates (hearqa-vertex-ai@<project>.iam.gserviceaccount.com).",
     )
-    vertex_video_model_id: str = Field(
-        default="gemini-2.5-flash",
+    vertex_video_location: str = Field(
+        default="global",
         description=(
-            "Vertex Gemini model used for video extraction. "
-            "⚠️ AINDA EM 2.5 PORQUE NÃO TEM CONSUMIDOR: conferido em "
-            "2026-12-03, NENHUM módulo lê este campo. Quem extraía vídeo era "
-            "o `VideoController` do Java, e a rota não foi migrada — o que "
-            "morreu foi o TRANSPORTE (SQS + S3 + worker), não a capacidade: "
-            "`video/vertex_client.py` está vivo e 6 módulos de IA o usam.\n"
+            "Região do cliente de VÍDEO, sobrepondo `google_region`. Mesma "
+            "razão da voz: os 3.x respondem SÓ em `global` e dão 404 em "
+            "`us-central1` (medido em hearqa-489215, 2026-12-03). Separada da "
+            "voz de propósito — um pode mudar de região sem arrastar o outro."
+        ),
+    )
+    vertex_video_model_id: str = Field(
+        default="gemini-3.7-flash",
+        description=(
+            "Vertex Gemini model for video analysis "
+            "(POST /v1/video/analyze). Ficou em 2.5 enquanto NÃO tinha "
+            "consumidor — quem extraía vídeo era o `VideoController` do Java, "
+            "e o que morreu com ele foi o TRANSPORTE (SQS + S3 + worker), não "
+            "a capacidade: `video/vertex_client.py` seguiu vivo, usado por 6 "
+            "módulos de IA. A rota nasceu em 2026-12-03 e o id subiu junto.\n"
             "\n"
-            "Subir o id agora seria mexer em config que ninguém lê. Quando a "
-            "rota existir, suba JUNTO com uma `vertex_video_location` própria "
-            "— os 3.x respondem só em `global` e dão 404 em `us-central1` "
-            "(medido), exatamente como foi preciso fazer para a voz."
+            "SEPARADO do modelo de voz de propósito, e a razão vale nos dois "
+            "sentidos: vídeo quer qualidade sobre segundos de imagem, voz quer "
+            "preço e latência sobre três segundos de áudio. Cada um tem de "
+            "poder subir sem tocar no outro."
         ),
     )
     vertex_fallback_model_id: str = Field(

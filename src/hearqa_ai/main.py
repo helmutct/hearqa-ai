@@ -50,6 +50,7 @@ from hearqa_ai.summary.router import router as summary_router
 from hearqa_ai.tts.router import router as tts_router
 from hearqa_ai.tv.router import router as tv_router
 from hearqa_ai.users.router import router as users_router
+from hearqa_ai.video.router import router as video_router
 from hearqa_ai.voice.router import router as voice_router
 from hearqa_ai.warmup.router import router as warmup_router
 
@@ -250,12 +251,14 @@ app.include_router(auth_bff_router)
 app.include_router(enrich_router)
 app.include_router(catalog_router)
 app.include_router(prefs_router)
-# Track 5.2: /v1/video-analyze HTTP endpoint deleted — only the
-# SQS-driven worker path (hearqa_ai/video/sqs_handler.py) is in
-# production use. The Java VideoController enqueues to SQS; the worker
-# calls analyze_video(...) directly. No HTTP caller remains for the
-# synchronous variant, so the route + Java HearqaAiClient.analyzeVideo
-# helper were removed.
+# O VÍDEO VOLTOU A SER UMA ROTA HTTP, e vale saber por que ele deixou de ser.
+# A rota síncrona foi apagada em favor do caminho por fila
+# (`video/sqs_handler.py`): o Java enfileirava em SQS e o worker chamava
+# `analyze_video(...)` direto, então nenhum chamador HTTP sobrava. Hoje não
+# sobra nada DO OUTRO LADO — nem Java, nem SQS, nem o worker — e o motor não
+# tem o teto de 15 min que obrigava a enfileirar. A capacidade nunca morreu:
+# `video/vertex_client.py` segue vivo e é usado por 6 módulos de IA.
+app.include_router(video_router)
 app.include_router(embed_router)
 app.include_router(rag_router)
 # Phase 3 of the audio-pipeline migration: transcribe / turn_detection

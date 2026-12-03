@@ -57,5 +57,27 @@
         "intent"
       ]
     }
+  },
+  "video": {
+    "rotas": [
+      "/analyze"
+    ],
+    "maxVideoBase64": 20971520,
+    "tiposAceitos": [
+      "video/mp4",
+      "video/quicktime",
+      "video/webm"
+    ],
+    "exigeConta": false,
+    "ondeNoMotor": "src/hearqa_ai/video/router.py",
+    "schemasObrigatorios": {
+      "VideoAnalyzeRequest": [
+        "video_base64"
+      ],
+      "VideoAnalyzeResponse": [
+        "answer",
+        "latency_ms"
+      ]
+    }
   }
 }

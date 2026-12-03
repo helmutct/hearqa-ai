@@ -1,32 +1,25 @@
-"""Video analysis via Vertex Gemini (extraction) + Bedrock Claude (reasoning).
+"""Análise de vídeo pelo Gemini no Vertex: um clipe entra, um texto sai.
 
-Replaces the deleted Java VideoAnalysisService + VideoExtractionPrompt +
-the aiService.generateResponse call inside VideoWorkerHandler. Java
-still owns the SQS orchestrator (DDB reads of VideoAnalysisJob +
-UserSession, S3 video bytes download, status transitions, SessionMessage
-persistence, UserDocument sync) — Python receives the video bytes and
-session context, runs BOTH the Gemini extraction and the Claude
-reasoning, and returns the structured result in one round-trip.
+`POST /v1/video/analyze` — `router.py` recebe, `agent.py` pergunta ao modelo,
+`schemas.py` é o contrato, `vertex_client.py` constrói o cliente.
 
-Why one combined endpoint instead of two
-========================================
+⚠️ `vertex_client.py` NÃO É SÓ DAQUI: 6 módulos de IA o importam, e foi por
+isso que ele sobreviveu ao Java. Apagar esta pasta por parecer "código de
+vídeo órfão" quebra todos eles.
 
-The Java side previously did two AI calls separated by a DDB status
-update (STATUS_EXTRACTING → STATUS_REASONING). The intermediate status
-was a UX nicety — the frontend polls the job status field — and the
-extraction result was never useful WITHOUT the matching reasoning step
-firing in the same job. Combining them in Python means:
+## O que havia antes, e por que não voltou
 
-  - One HTTP call from Java instead of two
-  - Half the cold-start cost (one Python invocation, two model calls)
-  - Bedrock Claude reads the Gemini output directly from in-process
-    memory rather than via Java/DDB round-trip
-  - The frontend status reports stay sensible: Java still writes
-    STATUS_EXTRACTING before the HTTP call and STATUS_DONE after; the
-    REASONING phase is now invisible (was visible for ~2 s previously)
+Até 2026-12 o vídeo era uma pipeline de quatro passos — `prepare-upload` →
+PUT no S3 → `analyze` (202) → poll do job — orquestrada pelo `VideoController`
+do Java, com a extração (Gemini) e o raciocínio (Bedrock Claude) em chamadas
+separadas, atravessando DynamoDB entre uma e outra.
 
-Both calls are validated through PydanticAI tool_use for the structured
-extraction; the reasoning call uses raw aioboto3 (same path as the
-live-AI streamer, non-streaming variant) because the output is a free-
-text answer the frontend renders verbatim — no schema to enforce.
+Nada daquilo era arquitetura escolhida; era **contorno de limite**: a Lambda
+morria em 15 minutos, então o trabalho longo ia para uma fila com um worker
+à parte, e o S3 existia porque o clipe não cabia no corpo da requisição.
+
+O motor roda uvicorn, sem teto. O Java saiu. O worker já não estava na árvore.
+O que sobrou do desenho antigo foi o único passo que fazia trabalho de
+verdade: perguntar ao modelo. O molde agora é o `multi_image/` — síncrono,
+mídia inline, resposta no mesmo turno.
 """
